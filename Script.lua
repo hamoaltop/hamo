@@ -232,7 +232,7 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 
-	if os.clock() - lastTargetScan > 0.1 then
+	if os.clock() - lastTargetScan > 0.12 then
 		lastTargetScan = os.clock()
 		cachedAimPart = getClosestPlayerTarget()
 	end
@@ -311,7 +311,7 @@ local function fastAttackLoop()
 			local tool = getEquippedTool()
 			if tool and isMeleeTool(tool) then
 				local now = os.clock()
-				local delaySec = tonumber(Settings.FastAttackDelay) or 0.08
+				local delaySec = math.max(0.05, tonumber(Settings.FastAttackDelay) or 0.08)
 				if now - lastFastAttack >= delaySec then
 					lastFastAttack = now
 					pcall(function()
@@ -321,16 +321,10 @@ local function fastAttackLoop()
 					end)
 				end
 			end
-			task.wait(0.01)
+			task.wait(0.03)
 		end
 		fastAttackRunning = false
 	end)
-end
-
-local function startFastAttack()
-	if Settings.FastAttack then
-		fastAttackLoop()
-	end
 end
 
 local function restoreAllToolHitboxes()
@@ -432,10 +426,10 @@ do
 	end
 
 	if hookmetamethod and getnamecallmethod then
-		local okHook, oldNamecall = pcall(function()
-			return hookmetamethod(game, "__namecall", function(self, ...)
+		pcall(function()
+			local oldNamecall
+			oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
 				local method = getnamecallmethod()
-
 				if method ~= "FireServer" or isNoise(self) or not isSkillRemote(self) then
 					return oldNamecall(self, ...)
 				end
@@ -475,10 +469,6 @@ do
 				return oldNamecall(self, ...)
 			end)
 		end)
-
-		if not okHook then
-			warn("[HamoHub] تعذر تفعيل hookmetamethod في هذا المنفذ.")
-		end
 	end
 end
 
@@ -795,17 +785,8 @@ fs.Transparency = 0.2
 fs.Parent = MainFrame
 
 local mainScale = Instance.new("UIScale")
-mainScale.Scale = 0.82
+mainScale.Scale = 1
 mainScale.Parent = MainFrame
-
-local scanLine = Instance.new("Frame")
-scanLine.Size = UDim2.new(1, 0, 0, 3)
-scanLine.Position = UDim2.new(0, 0, 0, 0)
-scanLine.BackgroundColor3 = Color3.fromRGB(0, 229, 255)
-scanLine.BorderSizePixel = 0
-scanLine.BackgroundTransparency = 1
-scanLine.ZIndex = 20
-scanLine.Parent = MainFrame
 
 local Header = Instance.new("Frame")
 Header.Size = UDim2.new(1, -16, 0, 42)
@@ -846,80 +827,48 @@ ScrollList.Position = UDim2.new(0, 8, 0, 54)
 ScrollList.BackgroundTransparency = 1
 ScrollList.ScrollBarThickness = 4
 ScrollList.ScrollBarImageColor3 = Color3.fromRGB(0, 255, 102)
-ScrollList.CanvasSize = UDim2.new(0, 0, 0, 520)
+ScrollList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+ScrollList.CanvasSize = UDim2.new(0, 0, 0, 0)
 ScrollList.Parent = MainFrame
 
 local Layout = Instance.new("UIListLayout")
 Layout.Padding = UDim.new(0, 8)
 Layout.Parent = ScrollList
 
-local typeToken = 0
-local function typeTitle(fullText)
-	typeToken += 1
-	local myToken = typeToken
-	Title.Text = ""
-	task.spawn(function()
-		for i = 1, #fullText do
-			if typeToken ~= myToken then return end
-			Title.Text = string.sub(fullText, 1, i) .. "_"
-			task.wait(0.012)
-		end
-		if typeToken == myToken then
-			Title.Text = fullText
-		end
-	end)
+local isMenuOpen = false
+local activeTweens = {}
+
+local function cancelMenuTweens()
+	for _, tw in ipairs(activeTweens) do
+		pcall(function() tw:Cancel() end)
+	end
+	table.clear(activeTweens)
 end
 
-local isMenuOpen = false
-local animBusy = false
-
 local function setMenuVisible(open)
-	if animBusy or isMenuOpen == open then return end
-	animBusy = true
 	isMenuOpen = open
+	cancelMenuTweens()
 
 	if open then
 		MainFrame.Visible = true
-		MainFrame.BackgroundTransparency = 0.75
-		mainScale.Scale = 0.78
-		scanLine.Position = UDim2.new(0, 0, 0, 0)
-		scanLine.BackgroundTransparency = 0.1
+		MainFrame.BackgroundTransparency = 0.25
+		mainScale.Scale = 0.92
+		Title.Text = getText("Title")
 
-		TweenService:Create(mainScale, TweenInfo.new(0.26, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
-		TweenService:Create(MainFrame, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0 }):Play()
-		TweenService:Create(fs, TweenInfo.new(0.22, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), { Color = Color3.fromRGB(0, 229, 255) }):Play()
-		task.delay(0.22, function()
-			TweenService:Create(fs, TweenInfo.new(0.32, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), { Color = Color3.fromRGB(0, 255, 102) }):Play()
-		end)
-
-		TweenService:Create(scanLine, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-			Position = UDim2.new(0, 0, 1, 0),
-			BackgroundTransparency = 1
-		}):Play()
-		typeTitle(getText("Title"))
-
-		task.delay(0.28, function()
-			animBusy = false
-		end)
+		local t1 = TweenService:Create(mainScale, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1 })
+		local t2 = TweenService:Create(MainFrame, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0 })
+		table.insert(activeTweens, t1)
+		table.insert(activeTweens, t2)
+		t1:Play()
+		t2:Play()
 	else
-		typeToken += 1
-		TweenService:Create(mainScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.In), { Scale = 0.82 }):Play()
-		local fade = TweenService:Create(MainFrame, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { BackgroundTransparency = 0.9 })
-		fade:Play()
-		fade.Completed:Connect(function()
-			if not isMenuOpen then
-				MainFrame.Visible = false
-			end
-			animBusy = false
-		end)
+		MainFrame.Visible = false
+		MainFrame.BackgroundTransparency = 0
+		mainScale.Scale = 1
 	end
 end
 
 ToggleSquare.MouseButton1Click:Connect(function()
-	TweenService:Create(ToggleSquare, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.new(0, 48, 0, 48) }):Play()
-	task.delay(0.08, function()
-		TweenService:Create(ToggleSquare, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.new(0, 54, 0, 54) }):Play()
-	end)
 	setMenuVisible(not isMenuOpen)
 end)
 
@@ -987,7 +936,7 @@ local function createToggleRow(key, defaultVal, initialState, hasInput, onToggle
 
 		box.FocusLost:Connect(function()
 			local num = tonumber(box.Text)
-			if num then onInput(num) end
+			if num and onInput then onInput(num) end
 		end)
 	end
 
@@ -1053,11 +1002,12 @@ createToggleRow("FruitESP", nil, Settings.FruitESP, false, function(v) setFruitE
 createToggleRow("CamAim", nil, Settings.CameraAimbot, false, function(v) Settings.CameraAimbot = v end)
 createToggleRow("SkillAim", nil, Settings.SkillAimbot, false, function(v) Settings.SkillAimbot = v end)
 
-createToggleRow("FastAttack", nil, Settings.FastAttack, false,
+createToggleRow("FastAttack", Settings.FastAttackDelay, Settings.FastAttack, true,
 	function(v)
 		Settings.FastAttack = v
-		if v then startFastAttack() end
-	end)
+		if v then fastAttackLoop() end
+	end,
+	function(n) Settings.FastAttackDelay = math.max(0.05, n) end)
 
 createToggleRow("LongRange", Settings.LongRangeDist, Settings.LongRange, true,
 	function(v)
