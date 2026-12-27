@@ -21,7 +21,11 @@ local Settings = {
 	SkillAimbot = false,
 	AimSmoothness = 0.55,
 	MaxAimDist = 250,
-	AntiLagUsed = false
+	AntiLagUsed = false,
+	FastAttack = false,
+	FastAttackDelay = 0.08,
+	LongRange = false,
+	LongRangeDist = 18
 }
 
 local Texts = {
@@ -36,7 +40,9 @@ local Texts = {
 		PlayerESP = "ESP_PLAYERS",
 		FruitESP = "ESP_FRUITS",
 		CamAim = "AIM_CAM",
-		SkillAim = "AIM_SKILL"
+		SkillAim = "AIM_SKILL",
+		FastAttack = "FAST_ATTACK",
+		LongRange = "LONG_RANGE_M1"
 	},
 	AR = {
 		Title = "HAMO HUB • تحكم التيرمينال",
@@ -49,7 +55,9 @@ local Texts = {
 		PlayerESP = "كشف اللاعبين",
 		FruitESP = "كشف الفواكه",
 		CamAim = "تصويب الكاميرا",
-		SkillAim = "تصويب المهارات"
+		SkillAim = "تصويب المهارات",
+		FastAttack = "ضرب سريع",
+		LongRange = "ضرب من بعيد"
 	}
 }
 
@@ -129,13 +137,22 @@ UserInputService.InputEnded:Connect(function(input, gp)
 	end
 end)
 
--- أقرب لاعب حيّ
+-- نقطة الجسم
+local function getBodyAimPart(character)
+	if not character then return nil end
+	return character:FindFirstChild("UpperTorso")
+		or character:FindFirstChild("Torso")
+		or character:FindFirstChild("HumanoidRootPart")
+		or character:FindFirstChild("Head")
+end
+
+-- أقرب لاعب
 local function getClosestPlayerTarget()
 	local char = LocalPlayer.Character
 	local myRoot = char and char:FindFirstChild("HumanoidRootPart")
-	if not myRoot then return nil, nil end
+	if not myRoot then return nil end
 
-	local closestHead, closestRoot = nil, nil
+	local closestAimPart = nil
 	local shortestDist = math.huge
 
 	for _, plr in ipairs(Players:GetPlayers()) do
@@ -143,19 +160,21 @@ local function getClosestPlayerTarget()
 			local tHum = plr.Character:FindFirstChildOfClass("Humanoid")
 			local tRoot = plr.Character:FindFirstChild("HumanoidRootPart")
 			if tHum and tHum.Health > 0 and tRoot then
-				local dist = (myRoot.Position - tRoot.Position).Magnitude
-				if dist < shortestDist then
-					shortestDist = dist
-					closestHead = plr.Character:FindFirstChild("Head") or tRoot
-					closestRoot = tRoot
+				local aimPart = getBodyAimPart(plr.Character)
+				if aimPart then
+					local dist = (myRoot.Position - aimPart.Position).Magnitude
+					if dist < shortestDist then
+						shortestDist = dist
+						closestAimPart = aimPart
+					end
 				end
 			end
 		end
 	end
-	return closestHead, closestRoot
+	return closestAimPart
 end
 
--- مؤشر قفل المهارات
+-- مؤشر القفل
 local lockGui = nil
 local currentAimTarget = nil
 
@@ -193,7 +212,7 @@ local function setLockIndicator(targetPart)
 	lockGui.Adornee = targetPart
 end
 
--- ===== السرعة + القفز + الإيم المباشر =====
+-- ===== السرعة + القفز + الإيم =====
 local lastTargetScan = 0
 local cachedAimPart = nil
 local aimLocked = false
@@ -215,8 +234,7 @@ RunService.RenderStepped:Connect(function(dt)
 
 	if os.clock() - lastTargetScan > 0.1 then
 		lastTargetScan = os.clock()
-		local head, root = getClosestPlayerTarget()
-		cachedAimPart = head or root
+		cachedAimPart = getClosestPlayerTarget()
 	end
 
 	local aimPart = cachedAimPart
@@ -231,7 +249,7 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 
 	local aiming = false
-	if Settings.SkillAimbot and aimPart and aimPart.Parent and hum then
+	if Settings.SkillAimbot and aimPart and aimPart.Parent and hum and Camera then
 		local dist = (aimPart.Position - Camera.CFrame.Position).Magnitude
 		if dist <= Settings.MaxAimDist then
 			currentAimTarget = aimPart
@@ -239,7 +257,7 @@ RunService.RenderStepped:Connect(function(dt)
 			setLockIndicator(aimPart)
 
 			local root = char and char:FindFirstChild("HumanoidRootPart")
-			if root then
+			if root and not Settings.LongRange then
 				hum.AutoRotate = false
 				local look = Vector3.new(aimPart.Position.X, root.Position.Y, aimPart.Position.Z)
 				if (look - root.Position).Magnitude > 0.05 then
@@ -258,18 +276,145 @@ RunService.RenderStepped:Connect(function(dt)
 		currentAimTarget = nil
 	end
 
-	if not aiming then
-		if aimLocked and hum then
+	if not aiming and not Settings.LongRange then
+		if aimLocked and hum and not hum.AutoRotate then
 			hum.AutoRotate = true
-			aimLocked = false
 		end
+		aimLocked = false
 	end
 end)
 
--- ===== SILENT AIM (احتياطي للريموتات اللي فيها اتجاه) =====
+-- ===== FAST ATTACK + LONG RANGE M1 =====
+local fastAttackRunning = false
+local lastFastAttack = 0
+local modifiedHandles = {}
+
+local function getEquippedTool()
+	local char = LocalPlayer.Character
+	return char and char:FindFirstChildOfClass("Tool")
+end
+
+local function isMeleeTool(tool)
+	if not tool or not tool.Parent then return false end
+	local handle = tool:FindFirstChild("Handle")
+	if not handle or not handle:IsA("BasePart") then return false end
+	local name = string.lower(tool.Name)
+	if string.find(name, "fruit", 1, true) then return false end
+	return true
+end
+
+local function fastAttackLoop()
+	if fastAttackRunning then return end
+	fastAttackRunning = true
+	task.spawn(function()
+		while Settings.FastAttack do
+			local tool = getEquippedTool()
+			if tool and isMeleeTool(tool) then
+				local now = os.clock()
+				local delaySec = tonumber(Settings.FastAttackDelay) or 0.08
+				if now - lastFastAttack >= delaySec then
+					lastFastAttack = now
+					pcall(function()
+						if tool.Parent == LocalPlayer.Character and tool.Activate then
+							tool:Activate()
+						end
+					end)
+				end
+			end
+			task.wait(0.01)
+		end
+		fastAttackRunning = false
+	end)
+end
+
+local function startFastAttack()
+	if Settings.FastAttack then
+		fastAttackLoop()
+	end
+end
+
+local function restoreAllToolHitboxes()
+	for handle, origSize in pairs(modifiedHandles) do
+		if handle and handle.Parent then
+			pcall(function()
+				handle.Size = origSize
+			end)
+		end
+		modifiedHandles[handle] = nil
+	end
+end
+
+local function applyLongRangeM1(dt)
+	if not Settings.LongRange then return end
+	local char = LocalPlayer.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not root or not hum then return end
+
+	local target = currentAimTarget
+	if not target or not target.Parent then
+		if not hum.AutoRotate then
+			hum.AutoRotate = true
+		end
+		return
+	end
+
+	local targetPos = target.Position
+	local myPos = root.Position
+	local flatTarget = Vector3.new(targetPos.X, myPos.Y, targetPos.Z)
+	local delta = flatTarget - myPos
+	local dist = delta.Magnitude
+	local desired = tonumber(Settings.LongRangeDist) or 18
+	local newPos = myPos
+
+	if dist > desired + 1 then
+		local dir = delta.Unit
+		local step = math.min(dist - desired, 20 * dt)
+		newPos = myPos + dir * step
+	elseif dist < desired - 3 and dist > 0.05 then
+		local dir = (-delta).Unit
+		local step = math.min(desired - dist, 10 * dt)
+		newPos = myPos + dir * step
+	end
+
+	hum.AutoRotate = false
+	if (flatTarget - newPos).Magnitude > 0.05 then
+		root.CFrame = CFrame.lookAt(newPos, flatTarget)
+	else
+		root.CFrame = CFrame.new(newPos) * root.CFrame.Rotation
+	end
+
+	local tool = getEquippedTool()
+	if tool and isMeleeTool(tool) then
+		local handle = tool:FindFirstChild("Handle")
+		if handle and handle:IsA("BasePart") then
+			if not modifiedHandles[handle] then
+				modifiedHandles[handle] = handle.Size
+			end
+			handle.Size = Vector3.new(8, 8, 8)
+		end
+	end
+end
+
+RunService.Heartbeat:Connect(function(dt)
+	if Settings.LongRange then
+		applyLongRangeM1(dt)
+	else
+		restoreAllToolHitboxes()
+	end
+end)
+
+LocalPlayer.CharacterAdded:Connect(function()
+	table.clear(modifiedHandles)
+	cachedAimPart = nil
+	currentAimTarget = nil
+	aimLocked = false
+end)
+
+-- ===== SILENT AIM (احتياطي آمن) =====
 do
-	local function isNoise(self)
-		local n = self.Name
+	local function isNoise(inst)
+		local n = inst.Name
 		return string.find(n, "Analytics", 1, true)
 			or string.find(n, "HumanoidActivity", 1, true)
 			or string.find(n, "Ping", 1, true)
@@ -277,47 +422,63 @@ do
 			or n == "Location"
 	end
 
-	if hookmetamethod then
-		local oldNamecall
-		oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
-			local method = getnamecallmethod()
+	local function isSkillRemote(inst)
+		if not inst or not inst:IsA("RemoteEvent") then return false end
+		local n = inst.Name
+		return string.find(n, "Comm", 1, true)
+			or string.find(n, "Skill", 1, true)
+			or string.find(n, "Cast", 1, true)
+			or string.find(n, "Attack", 1, true)
+	end
 
-			if (method ~= "FireServer" and method ~= "InvokeServer") or isNoise(self) then
-				return oldNamecall(self, ...)
-			end
+	if hookmetamethod and getnamecallmethod then
+		local okHook, oldNamecall = pcall(function()
+			return hookmetamethod(game, "__namecall", function(self, ...)
+				local method = getnamecallmethod()
 
-			local args = { ... }
+				if method ~= "FireServer" or isNoise(self) or not isSkillRemote(self) then
+					return oldNamecall(self, ...)
+				end
 
-			if Settings.SkillAimbot and currentAimTarget and currentAimTarget.Parent then
-				local targetPos = currentAimTarget.Position
-				local cam = Workspace.CurrentCamera
-				local dirFixed = false
+				if Settings.SkillAimbot and isAimingInput and currentAimTarget and currentAimTarget.Parent then
+					local targetPos = currentAimTarget.Position
+					local cam = Workspace.CurrentCamera
+					if cam then
+						local delta = targetPos - cam.CFrame.Position
+						if delta.Magnitude > 0.01 then
+							local args = { ... }
+							local dir = delta.Unit
+							local dirFixed = false
 
-				if cam then
-					local dir = (targetPos - cam.CFrame.Position).Unit
-					for i = 1, #args do
-						local v = args[i]
-						local t = typeof(v)
-						if t == "CFrame" then
-							args[i] = CFrame.new(v.Position, targetPos)
-							dirFixed = true
-						elseif t == "Vector3" then
-							local m = v.Magnitude
-							if m > 0.5 and m < 1.5 then
-								args[i] = dir
-								dirFixed = true
+							for i = 1, #args do
+								local v = args[i]
+								local t = typeof(v)
+								if t == "CFrame" then
+									args[i] = CFrame.new(v.Position, targetPos)
+									dirFixed = true
+								elseif t == "Vector3" then
+									local m = v.Magnitude
+									if m > 0.85 and m < 1.15 then
+										args[i] = dir
+										dirFixed = true
+									end
+								end
+							end
+
+							if dirFixed then
+								return oldNamecall(self, table.unpack(args))
 							end
 						end
 					end
 				end
 
-				if dirFixed then
-					return oldNamecall(self, table.unpack(args))
-				end
-			end
-
-			return oldNamecall(self, ...)
+				return oldNamecall(self, ...)
+			end)
 		end)
+
+		if not okHook then
+			warn("[HamoHub] تعذر تفعيل hookmetamethod في هذا المنفذ.")
+		end
 	end
 end
 
@@ -355,11 +516,10 @@ local function getTeamColor(plr)
 	return Color3.fromRGB(255, 42, 85)
 end
 
--- ESP اللاعبين
 local function clearPlayerESP()
 	for _, plr in ipairs(Players:GetPlayers()) do
-		local head = plr.Character and plr.Character:FindFirstChild("Head")
-		local existing = head and head:FindFirstChild("HamoPlayerESP")
+		local body = plr.Character and getBodyAimPart(plr.Character)
+		local existing = body and body:FindFirstChild("HamoPlayerESP")
 		if existing then existing:Destroy() end
 	end
 end
@@ -372,20 +532,19 @@ local function updatePlayerESP()
 
 	for _, plr in ipairs(Players:GetPlayers()) do
 		if plr ~= LocalPlayer and plr.Character then
-			local head = plr.Character:FindFirstChild("Head")
-			local root = plr.Character:FindFirstChild("HumanoidRootPart")
+			local body = getBodyAimPart(plr.Character)
 			local hum = plr.Character:FindFirstChildOfClass("Humanoid")
 
-			if head and root and hum and hum.Health > 0 then
-				local bill = head:FindFirstChild("HamoPlayerESP")
+			if body and hum and hum.Health > 0 then
+				local bill = body:FindFirstChild("HamoPlayerESP")
 				if not bill then
 					bill = Instance.new("BillboardGui")
 					bill.Name = "HamoPlayerESP"
-					bill.Adornee = head
+					bill.Adornee = body
 					bill.Size = UDim2.new(0, 220, 0, 40)
 					bill.StudsOffset = Vector3.new(0, 2.7, 0)
 					bill.AlwaysOnTop = true
-					bill.Parent = head
+					bill.Parent = body
 
 					local lbl = Instance.new("TextLabel")
 					lbl.Name = "Label"
@@ -400,13 +559,13 @@ local function updatePlayerESP()
 				if lbl then
 					lbl.Font = getFont()
 					lbl.TextColor3 = getTeamColor(plr)
-					local dist = getDistance(root.Position)
+					local dist = getDistance(body.Position)
 					lbl.Text = (Settings.Lang == "AR")
 						and string.format("%s [%dم]", plr.Name, dist)
 						or string.format(">[ %s | %dm ]", plr.Name, dist)
 				end
-			elseif head and head:FindFirstChild("HamoPlayerESP") then
-				head.HamoPlayerESP:Destroy()
+			elseif body and body:FindFirstChild("HamoPlayerESP") then
+				body.HamoPlayerESP:Destroy()
 			end
 		end
 	end
@@ -587,9 +746,9 @@ task.spawn(function()
 end)
 
 Players.PlayerRemoving:Connect(function(plr)
-	local head = plr.Character and plr.Character:FindFirstChild("Head")
-	if head and head:FindFirstChild("HamoPlayerESP") then
-		head.HamoPlayerESP:Destroy()
+	local body = plr.Character and getBodyAimPart(plr.Character)
+	if body and body:FindFirstChild("HamoPlayerESP") then
+		body.HamoPlayerESP:Destroy()
 	end
 end)
 
@@ -618,7 +777,7 @@ ts.Thickness = 1.5
 ts.Parent = ToggleSquare
 
 local MainFrame = Instance.new("Frame")
-MainFrame.Size = UDim2.new(0, 344, 0, 368)
+MainFrame.Size = UDim2.new(0, 344, 0, 430)
 MainFrame.Position = UDim2.new(0, 78, 0.20, 0)
 MainFrame.BackgroundColor3 = Color3.fromRGB(8, 11, 9)
 MainFrame.BorderSizePixel = 0
@@ -687,7 +846,7 @@ ScrollList.Position = UDim2.new(0, 8, 0, 54)
 ScrollList.BackgroundTransparency = 1
 ScrollList.ScrollBarThickness = 4
 ScrollList.ScrollBarImageColor3 = Color3.fromRGB(0, 255, 102)
-ScrollList.CanvasSize = UDim2.new(0, 0, 0, 440)
+ScrollList.CanvasSize = UDim2.new(0, 0, 0, 520)
 ScrollList.Parent = MainFrame
 
 local Layout = Instance.new("UIListLayout")
@@ -893,6 +1052,20 @@ createToggleRow("PlayerESP", nil, Settings.PlayerESP, false, function(v) Setting
 createToggleRow("FruitESP", nil, Settings.FruitESP, false, function(v) setFruitESP(v) end)
 createToggleRow("CamAim", nil, Settings.CameraAimbot, false, function(v) Settings.CameraAimbot = v end)
 createToggleRow("SkillAim", nil, Settings.SkillAimbot, false, function(v) Settings.SkillAimbot = v end)
+
+createToggleRow("FastAttack", nil, Settings.FastAttack, false,
+	function(v)
+		Settings.FastAttack = v
+		if v then startFastAttack() end
+	end)
+
+createToggleRow("LongRange", Settings.LongRangeDist, Settings.LongRange, true,
+	function(v)
+		Settings.LongRange = v
+		if not v then restoreAllToolHitboxes() end
+	end,
+	function(n) Settings.LongRangeDist = n end)
+
 createToggleRow("WaterWalk", nil, Settings.WaterWalk, false, function(v) Settings.WaterWalk = v end)
 
 local function applyLanguage()
@@ -902,6 +1075,7 @@ local function applyLanguage()
 	paintAntiLag()
 	for _, fn in ipairs(refreshUIList) do fn() end
 	if Settings.PlayerESP then updatePlayerESP() end
+	if Settings.FruitESP then setFruitESP(true) end
 end
 
 LangBtn.MouseButton1Click:Connect(function()
