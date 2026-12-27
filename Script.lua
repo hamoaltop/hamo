@@ -23,7 +23,8 @@ local Settings = {
 	SkillAimbot = false,
 	AimSmoothness = 0.55,
 	MaxAimDist = 250,
-	AntiLagUsed = false
+	AntiLagUsed = false,
+	SkillSnapCam = true
 }
 
 local Texts = {
@@ -272,6 +273,8 @@ do
 		return string.find(n, "Analytics", 1, true)
 			or string.find(n, "HumanoidActivity", 1, true)
 			or string.find(n, "Ping", 1, true)
+			or string.find(n, "Telemetry", 1, true)
+			or n == "Location"
 	end
 
 	local function isSkillRemote(self)
@@ -351,19 +354,29 @@ do
 					return oldNamecall(self, table.unpack(args))
 				end
 
-				-- 2) مش اتجاهي: لف الشخصية ناحية الهدف لحظة الإطلاق (args متلمستش)
+				-- 2) الريموت مفيهوش اتجاه: لف الشخصية + snap للكاميرا لحظة الإطلاق
 				if isSkill then
 					local root = getRoot()
 					if root then
 						faceFixes = faceFixes + 1
 						local oldCF = faceTarget(root, targetPos)
-						if SILENT_AIM_DEBUG then
-							pushLog("-> face-fix #" .. faceFixes)
+						local oldCamCF = nil
+
+						if Settings.SkillSnapCam and cam then
+							oldCamCF = cam.CFrame
+							cam.CFrame = CFrame.new(cam.CFrame.Position, targetPos)
 						end
+
+						if SILENT_AIM_DEBUG then
+							pushLog("-> snap-fix #" .. faceFixes)
+						end
+
 						local res = oldNamecall(self, ...)
-						task.delay(0.08, function()
+
+						task.delay(0.05, function()
 							local r = getRoot()
 							if r then r.CFrame = oldCF end
+							if oldCamCF and cam then cam.CFrame = oldCamCF end
 						end)
 						return res
 					end
@@ -790,7 +803,7 @@ task.spawn(function()
 		local lines = {
 			"hook: " .. (hookOK and "OK" or "MISSING"),
 			"aim: " .. (Settings.SkillAimbot and "ON" or "OFF"),
-			"dir-fix: " .. dirFixes .. " | face-fix: " .. faceFixes,
+			"dir-fix: " .. dirFixes .. " | snap-fix: " .. faceFixes,
 			"hp: " .. hp,
 			"target: " .. tgt,
 			"--- fire log ---"
