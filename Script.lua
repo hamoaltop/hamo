@@ -67,13 +67,17 @@ if parentGui:FindFirstChild("HamoHubGui") then
 	parentGui.HamoHubGui:Destroy()
 end
 
--- 1) منصة الماء (تشغيل / إيقاف)
+-- ===== 1) منصة الماء (ثابتة تحت اللاعب فوق السطح) =====
+local WATER_SURFACE_Y = -1.8
+local WATER_THICKNESS = 12
+local WATER_SIZE = 60
+
 local waterPart = Instance.new("Part")
 waterPart.Name = "HamoWaterPlatform"
 waterPart.Anchored = true
-waterPart.CanCollide = false
+waterPart.CanCollide = true
 waterPart.Transparency = 1
-waterPart.Size = Vector3.new(55, 1, 55)
+waterPart.Size = Vector3.new(WATER_SIZE, WATER_THICKNESS, WATER_SIZE)
 waterPart.Position = Vector3.new(0, -500, 0)
 waterPart.Parent = Workspace
 
@@ -89,13 +93,20 @@ RunService.Heartbeat:Connect(function()
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not root then
 		waterPart.CanCollide = false
+		waterPart.Position = Vector3.new(0, -500, 0)
 		return
 	end
 
-	if root.Position.Y < 8 and root.Position.Y > -20 then
+	-- فوق سطح الماء: منصة سميكة تحت اللاعب مباشرة (تمنع النزول تحت الماء)
+	if root.Position.Y > WATER_SURFACE_Y + 0.5 then
 		waterPart.CanCollide = true
-		waterPart.Position = Vector3.new(root.Position.X, -1.8, root.Position.Z)
+		waterPart.Position = Vector3.new(
+			root.Position.X,
+			WATER_SURFACE_Y - (WATER_THICKNESS / 2),
+			root.Position.Z
+		)
 	else
+		-- تحت الماء/على السطح: عطّلها عشان يعوم ويطلع
 		waterPart.CanCollide = false
 		waterPart.Position = Vector3.new(0, -500, 0)
 	end
@@ -112,14 +123,15 @@ UserInputService.InputBegan:Connect(function(input, gp)
 	end
 end)
 
-UserInputService.InputEnded:Connect(function(input)
+UserInputService.InputEnded:Connect(function(input, gp)
+	if gp then return end
 	if input.UserInputType == Enum.UserInputType.MouseButton1
 		or input.UserInputType == Enum.UserInputType.Touch then
 		isAimingInput = false
 	end
 end)
 
--- أقرب لاعب حيّ (تبديل تلقائي عند الموت أو تغير الأقرب)
+-- أقرب لاعب حيّ
 local function getClosestPlayerTarget()
 	local char = LocalPlayer.Character
 	local myRoot = char and char:FindFirstChild("HumanoidRootPart")
@@ -153,6 +165,7 @@ end
 
 -- مؤشر قفل المهارات
 local lockGui = nil
+local currentAimTarget = nil
 
 local function setLockIndicator(targetPart)
 	if not targetPart or not targetPart.Parent then
@@ -188,7 +201,7 @@ local function setLockIndicator(targetPart)
 	lockGui.Adornee = targetPart
 end
 
--- السرعة + القفز + إيم الكاميرا (مستقل) + تصويب المهارات الاحترافي
+-- ===== السرعة + القفز + إيم الكاميرا + تصويب المهارات (silent) =====
 RunService.RenderStepped:Connect(function()
 	local char = LocalPlayer.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -197,11 +210,18 @@ RunService.RenderStepped:Connect(function()
 	if hum then
 		if Settings.SpeedEnabled then
 			hum.WalkSpeed = tonumber(Settings.SpeedValue) or 28
+		elseif hum.WalkSpeed ~= 16 then
+			hum.WalkSpeed = 16
 		end
+
 		if Settings.JumpEnabled then
 			hum.UseJumpPower = true
 			hum.JumpPower = tonumber(Settings.JumpValue) or 65
+		elseif hum.UseJumpPower then
+			hum.UseJumpPower = false
+			hum.JumpHeight = 7.2
 		end
+
 		if not hum.AutoRotate then
 			hum.AutoRotate = true
 		end
@@ -214,19 +234,79 @@ RunService.RenderStepped:Connect(function()
 		Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, aimPart.Position), 0.35)
 	end
 
+	-- تصويب المهارات: بدون تدوير الكاميرا (silent aim بيتصرف في الريموت)
 	if Settings.SkillAimbot and aimPart and isOnScreen(aimPart.Position) then
 		setLockIndicator(aimPart)
-		if isAimingInput and Camera then
-			local dist = (aimPart.Position - Camera.CFrame.Position).Magnitude
-			if dist <= Settings.MaxAimDist then
-				local targetCF = CFrame.new(Camera.CFrame.Position, aimPart.Position)
-				Camera.CFrame = Camera.CFrame:Lerp(targetCF, Settings.AimSmoothness)
-			end
+		local dist = (aimPart.Position - Camera.CFrame.Position).Magnitude
+		if isAimingInput and dist <= Settings.MaxAimDist then
+			currentAimTarget = aimPart
+		else
+			currentAimTarget = nil
 		end
 	else
 		setLockIndicator(nil)
+		currentAimTarget = nil
 	end
 end)
+
+-- ===== SILENT AIM: اعتراض اتجاه الإطلاق في الريموت (كاميرا ثابتة) =====
+if hookmetamethod then
+	local SILENT_AIM_REMOTE_NAMES = {
+		"CommF_", "CommE_", "CommA_", "Comm", "Skill", "Cast", "Attack"
+	}
+
+	local function isSkillRemote(inst)
+		if not inst:IsA("RemoteEvent") then return false end
+		for _, kw in ipairs(SILENT_AIM_REMOTE_NAMES) do
+			if string.find(inst.Name, kw, 1, true) then return true end
+		end
+		return false
+	end
+
+	local oldNamecall
+	oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
+		local method = getnamecallmethod()
+
+		if method == "FireServer" and Settings.SkillAimbot and isAimingInput
+			and currentAimTarget and currentAimTarget.Parent then
+			local cam = Workspace.CurrentCamera
+			if cam then
+				local args = { ... }
+				local camPos = cam.CFrame.Position
+				local targetPos = currentAimTarget.Position
+				local dir = (targetPos - camPos).Unit
+
+				local looksLikeSkill = isSkillRemote(self)
+				if not looksLikeSkill and type(args[1]) == "string" then
+					looksLikeSkill = true
+				end
+
+				if looksLikeSkill then
+					local changed = false
+					for i = 1, #args do
+						local v = args[i]
+						local t = typeof(v)
+						if t == "CFrame" then
+							args[i] = CFrame.new(v.Position, targetPos)
+							changed = true
+						elseif t == "Vector3" then
+							local m = v.Magnitude
+							if m > 0.9 and m < 1.1 then
+								args[i] = dir
+								changed = true
+							end
+						end
+					end
+					if changed then
+						return oldNamecall(self, table.unpack(args))
+					end
+				end
+			end
+		end
+
+		return oldNamecall(self, ...)
+	end)
+end
 
 -- تقليل اللاج
 local function applyAntiLag()
@@ -319,7 +399,7 @@ local function updatePlayerESP()
 	end
 end
 
--- ESP الفواكه المرسوبة (خفيف بدون مسح مستمر لكل العالم)
+-- ESP الفواكه المرسوبة
 local blockedWords = {
 	"dealer", "gacha", "shop", "random", "vendor", "npc", "quest", "raid",
 	"mastery", "awakening", "title", "boat", "ship", "island", "boss",
@@ -327,9 +407,9 @@ local blockedWords = {
 }
 
 local function hasBlockedWord(text)
-	local lower = string.lower(text or "")
+	local lower = " " .. string.lower(text or "") .. " "
 	for _, w in ipairs(blockedWords) do
-		if string.find(lower, w, 1, true) then
+		if string.find(lower, " " .. w .. " ", 1, true) then
 			return true
 		end
 	end
@@ -507,7 +587,7 @@ Players.PlayerRemoving:Connect(function(plr)
 	end
 end)
 
--- الواجهة
+-- ===== الواجهة =====
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "HamoHubGui"
 ScreenGui.ResetOnSpawn = false
@@ -784,7 +864,6 @@ createToggleRow("WaterWalk", nil, Settings.WaterWalk, false, function(v) Setting
 
 local function applyLanguage()
 	Title.Font = getFont()
-	Title.Text = getText("Title")
 	Title.TextXAlignment = (Settings.Lang == "AR") and Enum.TextXAlignment.Right or Enum.TextXAlignment.Left
 	LangBtn.Text = getText("LangBtn")
 	paintAntiLag()
