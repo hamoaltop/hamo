@@ -251,7 +251,8 @@ end)
 -- ===== SILENT AIM =====
 local hookOK = false
 local fireLog = {}
-local aimMods = 0
+local dirFixes = 0
+local faceFixes = 0
 
 local function pushLog(s)
 	table.insert(fireLog, 1, s)
@@ -299,73 +300,72 @@ do
 		oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
 			local method = getnamecallmethod()
 
-			if method == "FireServer" and not isNoise(self) then
-				local args = { ... }
-				local targetPos = nil
-				if currentAimTarget and currentAimTarget.Parent then
-					targetPos = currentAimTarget.Position
-				end
+			if method ~= "FireServer" or isNoise(self) then
+				return oldNamecall(self, ...)
+			end
 
-				if SILENT_AIM_DEBUG and Settings.SkillAimbot then
-					local types = {}
+			local args = { ... }
+
+			if SILENT_AIM_DEBUG and Settings.SkillAimbot then
+				local types = {}
+				for i = 1, #args do
+					local t = typeof(args[i])
+					if t == "Vector3" then
+						t = string.format("V3(%.2f)", args[i].Magnitude)
+					end
+					types[i] = t
+				end
+				pushLog("FIRE:" .. tostring(self.Name) .. " [" .. table.concat(types, ",") .. "]")
+			end
+
+			if Settings.SkillAimbot and currentAimTarget and currentAimTarget.Parent then
+				local targetPos = currentAimTarget.Position
+				local cam = Workspace.CurrentCamera
+				local isSkill = isSkillRemote(self)
+
+				-- 1) Vector3 اتجاهي (طول ~1) أو CFrame: بدّل الاتجاه للهدف
+				local dirFixed = false
+				if cam then
+					local dir = (targetPos - cam.CFrame.Position).Unit
 					for i = 1, #args do
-						local t = typeof(args[i])
-						if t == "Vector3" then
-							t = string.format("V3(%.2f)", args[i].Magnitude)
+						local v = args[i]
+						local t = typeof(v)
+						if t == "CFrame" then
+							args[i] = CFrame.new(v.Position, targetPos)
+							dirFixed = true
+						elseif t == "Vector3" then
+							local m = v.Magnitude
+							if m > 0.5 and m < 1.5 then
+								args[i] = dir
+								dirFixed = true
+							end
 						end
-						types[i] = t
 					end
-					pushLog("FIRE:" .. tostring(self.Name) .. " [" .. table.concat(types, ",") .. "]")
 				end
 
-				if Settings.SkillAimbot and targetPos then
-					local cam = Workspace.CurrentCamera
-					local changed = false
-					local isSkill = isSkillRemote(self)
-
-					if cam then
-						local dir = (targetPos - cam.CFrame.Position).Unit
-						for i = 1, #args do
-							local v = args[i]
-							local t = typeof(v)
-							if t == "CFrame" then
-								args[i] = CFrame.new(v.Position, targetPos)
-								changed = true
-							elseif t == "Vector3" then
-								local m = v.Magnitude
-								if m > 0.5 and m < 1.5 then
-									args[i] = dir
-									changed = true
-								elseif isSkill and m >= 2 then
-									args[i] = targetPos
-									changed = true
-								end
-							end
-						end
+				if dirFixed then
+					dirFixes = dirFixes + 1
+					if SILENT_AIM_DEBUG then
+						pushLog("-> dir-fix #" .. dirFixes)
 					end
+					return oldNamecall(self, table.unpack(args))
+				end
 
-					if changed then
-						aimMods = aimMods + 1
+				-- 2) مش اتجاهي: لف الشخصية ناحية الهدف لحظة الإطلاق (args متلمستش)
+				if isSkill then
+					local root = getRoot()
+					if root then
+						faceFixes = faceFixes + 1
+						local oldCF = faceTarget(root, targetPos)
 						if SILENT_AIM_DEBUG then
-							pushLog("-> modified #" .. aimMods .. " (" .. self.Name .. ")")
+							pushLog("-> face-fix #" .. faceFixes)
 						end
-						return oldNamecall(self, table.unpack(args))
-					end
-
-					if isSkill then
-						local root = getRoot()
-						if root then
-							local oldCF = faceTarget(root, targetPos)
-							if SILENT_AIM_DEBUG then
-								pushLog("-> root-face fallback")
-							end
-							local res = oldNamecall(self, ...)
-							task.defer(function()
-								local r = getRoot()
-								if r then r.CFrame = oldCF end
-							end)
-							return res
-						end
+						local res = oldNamecall(self, ...)
+						task.delay(0.08, function()
+							local r = getRoot()
+							if r then r.CFrame = oldCF end
+						end)
+						return res
 					end
 				end
 			end
@@ -789,7 +789,8 @@ task.spawn(function()
 
 		local lines = {
 			"hook: " .. (hookOK and "OK" or "MISSING"),
-			"aim: " .. (Settings.SkillAimbot and "ON" or "OFF") .. " | mods: " .. aimMods,
+			"aim: " .. (Settings.SkillAimbot and "ON" or "OFF"),
+			"dir-fix: " .. dirFixes .. " | face-fix: " .. faceFixes,
 			"hp: " .. hp,
 			"target: " .. tgt,
 			"--- fire log ---"
