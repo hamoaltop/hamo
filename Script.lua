@@ -21,11 +21,7 @@ local Settings = {
 	SkillAimbot = false,
 	AimSmoothness = 0.55,
 	MaxAimDist = 250,
-	AntiLagUsed = false,
-	FastAttack = false,
-	FastAttackDelay = 0.08,
-	LongRange = false,
-	LongRangeDist = 18
+	AntiLagUsed = false
 }
 
 local Texts = {
@@ -40,9 +36,7 @@ local Texts = {
 		PlayerESP = "ESP_PLAYERS",
 		FruitESP = "ESP_FRUITS",
 		CamAim = "AIM_CAM",
-		SkillAim = "AIM_SKILL",
-		FastAttack = "FAST_ATTACK",
-		LongRange = "LONG_RANGE_M1"
+		SkillAim = "AIM_SKILL"
 	},
 	AR = {
 		Title = "HAMO HUB • تحكم التيرمينال",
@@ -55,9 +49,7 @@ local Texts = {
 		PlayerESP = "كشف اللاعبين",
 		FruitESP = "كشف الفواكه",
 		CamAim = "تصويب الكاميرا",
-		SkillAim = "تصويب المهارات",
-		FastAttack = "ضرب سريع",
-		LongRange = "ضرب من بعيد"
+		SkillAim = "تصويب المهارات"
 	}
 }
 
@@ -137,7 +129,7 @@ UserInputService.InputEnded:Connect(function(input, gp)
 	end
 end)
 
--- نقطة الجسم
+-- دالة اختيار نقطة الجسم الصحيحة (مركز الجسم مش الرأس)
 local function getBodyAimPart(character)
 	if not character then return nil end
 	return character:FindFirstChild("UpperTorso")
@@ -146,7 +138,7 @@ local function getBodyAimPart(character)
 		or character:FindFirstChild("Head")
 end
 
--- أقرب لاعب
+-- أقرب لاعب حيّ (الهدف = مركز الجسم)
 local function getClosestPlayerTarget()
 	local char = LocalPlayer.Character
 	local myRoot = char and char:FindFirstChild("HumanoidRootPart")
@@ -174,7 +166,7 @@ local function getClosestPlayerTarget()
 	return closestAimPart
 end
 
--- مؤشر القفل
+-- مؤشر قفل المهارات (على الجسم)
 local lockGui = nil
 local currentAimTarget = nil
 
@@ -212,7 +204,7 @@ local function setLockIndicator(targetPart)
 	lockGui.Adornee = targetPart
 end
 
--- ===== السرعة + القفز + الإيم =====
+-- ===== السرعة + القفز + الإيم المباشر (على مركز الجسم) =====
 local lastTargetScan = 0
 local cachedAimPart = nil
 local aimLocked = false
@@ -232,7 +224,7 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 
-	if os.clock() - lastTargetScan > 0.12 then
+	if os.clock() - lastTargetScan > 0.1 then
 		lastTargetScan = os.clock()
 		cachedAimPart = getClosestPlayerTarget()
 	end
@@ -243,13 +235,15 @@ RunService.RenderStepped:Connect(function(dt)
 		aimPart = nil
 	end
 
+	-- كاميرا الإيم: توجه على مركز الجسم
 	if Settings.CameraAimbot and Camera and aimPart then
 		local alpha = 1 - math.exp(-0.35 * 8 * dt)
 		Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, aimPart.Position), alpha)
 	end
 
+	-- قفل الإيم: الشخصية تتوجه لمركز الجسم
 	local aiming = false
-	if Settings.SkillAimbot and aimPart and aimPart.Parent and hum and Camera then
+	if Settings.SkillAimbot and aimPart and aimPart.Parent and hum then
 		local dist = (aimPart.Position - Camera.CFrame.Position).Magnitude
 		if dist <= Settings.MaxAimDist then
 			currentAimTarget = aimPart
@@ -257,7 +251,7 @@ RunService.RenderStepped:Connect(function(dt)
 			setLockIndicator(aimPart)
 
 			local root = char and char:FindFirstChild("HumanoidRootPart")
-			if root and not Settings.LongRange then
+			if root then
 				hum.AutoRotate = false
 				local look = Vector3.new(aimPart.Position.X, root.Position.Y, aimPart.Position.Z)
 				if (look - root.Position).Magnitude > 0.05 then
@@ -276,139 +270,18 @@ RunService.RenderStepped:Connect(function(dt)
 		currentAimTarget = nil
 	end
 
-	if not aiming and not Settings.LongRange then
-		if aimLocked and hum and not hum.AutoRotate then
+	if not aiming then
+		if aimLocked and hum then
 			hum.AutoRotate = true
+			aimLocked = false
 		end
-		aimLocked = false
 	end
 end)
 
--- ===== FAST ATTACK + LONG RANGE M1 =====
-local fastAttackRunning = false
-local lastFastAttack = 0
-local modifiedHandles = {}
-
-local function getEquippedTool()
-	local char = LocalPlayer.Character
-	return char and char:FindFirstChildOfClass("Tool")
-end
-
-local function isMeleeTool(tool)
-	if not tool or not tool.Parent then return false end
-	local handle = tool:FindFirstChild("Handle")
-	if not handle or not handle:IsA("BasePart") then return false end
-	local name = string.lower(tool.Name)
-	if string.find(name, "fruit", 1, true) then return false end
-	return true
-end
-
-local function fastAttackLoop()
-	if fastAttackRunning then return end
-	fastAttackRunning = true
-	task.spawn(function()
-		while Settings.FastAttack do
-			local tool = getEquippedTool()
-			if tool and isMeleeTool(tool) then
-				local now = os.clock()
-				local delaySec = math.max(0.05, tonumber(Settings.FastAttackDelay) or 0.08)
-				if now - lastFastAttack >= delaySec then
-					lastFastAttack = now
-					pcall(function()
-						if tool.Parent == LocalPlayer.Character and tool.Activate then
-							tool:Activate()
-						end
-					end)
-				end
-			end
-			task.wait(0.03)
-		end
-		fastAttackRunning = false
-	end)
-end
-
-local function restoreAllToolHitboxes()
-	for handle, origSize in pairs(modifiedHandles) do
-		if handle and handle.Parent then
-			pcall(function()
-				handle.Size = origSize
-			end)
-		end
-		modifiedHandles[handle] = nil
-	end
-end
-
-local function applyLongRangeM1(dt)
-	if not Settings.LongRange then return end
-	local char = LocalPlayer.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if not root or not hum then return end
-
-	local target = currentAimTarget
-	if not target or not target.Parent then
-		if not hum.AutoRotate then
-			hum.AutoRotate = true
-		end
-		return
-	end
-
-	local targetPos = target.Position
-	local myPos = root.Position
-	local flatTarget = Vector3.new(targetPos.X, myPos.Y, targetPos.Z)
-	local delta = flatTarget - myPos
-	local dist = delta.Magnitude
-	local desired = tonumber(Settings.LongRangeDist) or 18
-	local newPos = myPos
-
-	if dist > desired + 1 then
-		local dir = delta.Unit
-		local step = math.min(dist - desired, 20 * dt)
-		newPos = myPos + dir * step
-	elseif dist < desired - 3 and dist > 0.05 then
-		local dir = (-delta).Unit
-		local step = math.min(desired - dist, 10 * dt)
-		newPos = myPos + dir * step
-	end
-
-	hum.AutoRotate = false
-	if (flatTarget - newPos).Magnitude > 0.05 then
-		root.CFrame = CFrame.lookAt(newPos, flatTarget)
-	else
-		root.CFrame = CFrame.new(newPos) * root.CFrame.Rotation
-	end
-
-	local tool = getEquippedTool()
-	if tool and isMeleeTool(tool) then
-		local handle = tool:FindFirstChild("Handle")
-		if handle and handle:IsA("BasePart") then
-			if not modifiedHandles[handle] then
-				modifiedHandles[handle] = handle.Size
-			end
-			handle.Size = Vector3.new(8, 8, 8)
-		end
-	end
-end
-
-RunService.Heartbeat:Connect(function(dt)
-	if Settings.LongRange then
-		applyLongRangeM1(dt)
-	else
-		restoreAllToolHitboxes()
-	end
-end)
-
-LocalPlayer.CharacterAdded:Connect(function()
-	table.clear(modifiedHandles)
-	cachedAimPart = nil
-	currentAimTarget = nil
-	aimLocked = false
-end)
-
--- ===== SILENT AIM (احتياطي آمن) =====
+-- ===== SILENT AIM (احتياطي للريموتات اللي فيها اتجاه) =====
 do
-	local function isNoise(inst)
-		local n = inst.Name
+	local function isNoise(self)
+		local n = self.Name
 		return string.find(n, "Analytics", 1, true)
 			or string.find(n, "HumanoidActivity", 1, true)
 			or string.find(n, "Ping", 1, true)
@@ -416,58 +289,46 @@ do
 			or n == "Location"
 	end
 
-	local function isSkillRemote(inst)
-		if not inst or not inst:IsA("RemoteEvent") then return false end
-		local n = inst.Name
-		return string.find(n, "Comm", 1, true)
-			or string.find(n, "Skill", 1, true)
-			or string.find(n, "Cast", 1, true)
-			or string.find(n, "Attack", 1, true)
-	end
+	if hookmetamethod then
+		local oldNamecall
+		oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
+			local method = getnamecallmethod()
 
-	if hookmetamethod and getnamecallmethod then
-		pcall(function()
-			local oldNamecall
-			oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
-				local method = getnamecallmethod()
-				if method ~= "FireServer" or isNoise(self) or not isSkillRemote(self) then
-					return oldNamecall(self, ...)
-				end
+			if (method ~= "FireServer" and method ~= "InvokeServer") or isNoise(self) then
+				return oldNamecall(self, ...)
+			end
 
-				if Settings.SkillAimbot and isAimingInput and currentAimTarget and currentAimTarget.Parent then
-					local targetPos = currentAimTarget.Position
-					local cam = Workspace.CurrentCamera
-					if cam then
-						local delta = targetPos - cam.CFrame.Position
-						if delta.Magnitude > 0.01 then
-							local args = { ... }
-							local dir = delta.Unit
-							local dirFixed = false
+			local args = { ... }
 
-							for i = 1, #args do
-								local v = args[i]
-								local t = typeof(v)
-								if t == "CFrame" then
-									args[i] = CFrame.new(v.Position, targetPos)
-									dirFixed = true
-								elseif t == "Vector3" then
-									local m = v.Magnitude
-									if m > 0.85 and m < 1.15 then
-										args[i] = dir
-										dirFixed = true
-									end
-								end
-							end
+			if Settings.SkillAimbot and currentAimTarget and currentAimTarget.Parent then
+				local targetPos = currentAimTarget.Position
+				local cam = Workspace.CurrentCamera
+				local dirFixed = false
 
-							if dirFixed then
-								return oldNamecall(self, table.unpack(args))
+				if cam then
+					local dir = (targetPos - cam.CFrame.Position).Unit
+					for i = 1, #args do
+						local v = args[i]
+						local t = typeof(v)
+						if t == "CFrame" then
+							args[i] = CFrame.new(v.Position, targetPos)
+							dirFixed = true
+						elseif t == "Vector3" then
+							local m = v.Magnitude
+							if m > 0.5 and m < 1.5 then
+								args[i] = dir
+								dirFixed = true
 							end
 						end
 					end
 				end
 
-				return oldNamecall(self, ...)
-			end)
+				if dirFixed then
+					return oldNamecall(self, table.unpack(args))
+				end
+			end
+
+			return oldNamecall(self, ...)
 		end)
 	end
 end
@@ -506,6 +367,7 @@ local function getTeamColor(plr)
 	return Color3.fromRGB(255, 42, 85)
 end
 
+-- ESP اللاعبين (نفس نقطة الجسم)
 local function clearPlayerESP()
 	for _, plr in ipairs(Players:GetPlayers()) do
 		local body = plr.Character and getBodyAimPart(plr.Character)
@@ -767,7 +629,7 @@ ts.Thickness = 1.5
 ts.Parent = ToggleSquare
 
 local MainFrame = Instance.new("Frame")
-MainFrame.Size = UDim2.new(0, 344, 0, 430)
+MainFrame.Size = UDim2.new(0, 344, 0, 368)
 MainFrame.Position = UDim2.new(0, 78, 0.20, 0)
 MainFrame.BackgroundColor3 = Color3.fromRGB(8, 11, 9)
 MainFrame.BorderSizePixel = 0
@@ -785,8 +647,17 @@ fs.Transparency = 0.2
 fs.Parent = MainFrame
 
 local mainScale = Instance.new("UIScale")
-mainScale.Scale = 1
+mainScale.Scale = 0.82
 mainScale.Parent = MainFrame
+
+local scanLine = Instance.new("Frame")
+scanLine.Size = UDim2.new(1, 0, 0, 3)
+scanLine.Position = UDim2.new(0, 0, 0, 0)
+scanLine.BackgroundColor3 = Color3.fromRGB(0, 229, 255)
+scanLine.BorderSizePixel = 0
+scanLine.BackgroundTransparency = 1
+scanLine.ZIndex = 20
+scanLine.Parent = MainFrame
 
 local Header = Instance.new("Frame")
 Header.Size = UDim2.new(1, -16, 0, 42)
@@ -827,48 +698,80 @@ ScrollList.Position = UDim2.new(0, 8, 0, 54)
 ScrollList.BackgroundTransparency = 1
 ScrollList.ScrollBarThickness = 4
 ScrollList.ScrollBarImageColor3 = Color3.fromRGB(0, 255, 102)
-ScrollList.AutomaticCanvasSize = Enum.AutomaticSize.Y
-ScrollList.CanvasSize = UDim2.new(0, 0, 0, 0)
+ScrollList.CanvasSize = UDim2.new(0, 0, 0, 440)
 ScrollList.Parent = MainFrame
 
 local Layout = Instance.new("UIListLayout")
 Layout.Padding = UDim.new(0, 8)
 Layout.Parent = ScrollList
 
-local isMenuOpen = false
-local activeTweens = {}
-
-local function cancelMenuTweens()
-	for _, tw in ipairs(activeTweens) do
-		pcall(function() tw:Cancel() end)
-	end
-	table.clear(activeTweens)
+local typeToken = 0
+local function typeTitle(fullText)
+	typeToken += 1
+	local myToken = typeToken
+	Title.Text = ""
+	task.spawn(function()
+		for i = 1, #fullText do
+			if typeToken ~= myToken then return end
+			Title.Text = string.sub(fullText, 1, i) .. "_"
+			task.wait(0.012)
+		end
+		if typeToken == myToken then
+			Title.Text = fullText
+		end
+	end)
 end
 
+local isMenuOpen = false
+local animBusy = false
+
 local function setMenuVisible(open)
+	if animBusy or isMenuOpen == open then return end
+	animBusy = true
 	isMenuOpen = open
-	cancelMenuTweens()
 
 	if open then
 		MainFrame.Visible = true
-		MainFrame.BackgroundTransparency = 0.25
-		mainScale.Scale = 0.92
-		Title.Text = getText("Title")
+		MainFrame.BackgroundTransparency = 0.75
+		mainScale.Scale = 0.78
+		scanLine.Position = UDim2.new(0, 0, 0, 0)
+		scanLine.BackgroundTransparency = 0.1
 
-		local t1 = TweenService:Create(mainScale, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1 })
-		local t2 = TweenService:Create(MainFrame, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0 })
-		table.insert(activeTweens, t1)
-		table.insert(activeTweens, t2)
-		t1:Play()
-		t2:Play()
+		TweenService:Create(mainScale, TweenInfo.new(0.26, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		TweenService:Create(MainFrame, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0 }):Play()
+		TweenService:Create(fs, TweenInfo.new(0.22, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), { Color = Color3.fromRGB(0, 229, 255) }):Play()
+		task.delay(0.22, function()
+			TweenService:Create(fs, TweenInfo.new(0.32, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), { Color = Color3.fromRGB(0, 255, 102) }):Play()
+		end)
+
+		TweenService:Create(scanLine, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Position = UDim2.new(0, 0, 1, 0),
+			BackgroundTransparency = 1
+		}):Play()
+		typeTitle(getText("Title"))
+
+		task.delay(0.28, function()
+			animBusy = false
+		end)
 	else
-		MainFrame.Visible = false
-		MainFrame.BackgroundTransparency = 0
-		mainScale.Scale = 1
+		typeToken += 1
+		TweenService:Create(mainScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.In), { Scale = 0.82 }):Play()
+		local fade = TweenService:Create(MainFrame, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { BackgroundTransparency = 0.9 })
+		fade:Play()
+		fade.Completed:Connect(function()
+			if not isMenuOpen then
+				MainFrame.Visible = false
+			end
+			animBusy = false
+		end)
 	end
 end
 
 ToggleSquare.MouseButton1Click:Connect(function()
+	TweenService:Create(ToggleSquare, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.new(0, 48, 0, 48) }):Play()
+	task.delay(0.08, function()
+		TweenService:Create(ToggleSquare, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.new(0, 54, 0, 54) }):Play()
+	end)
 	setMenuVisible(not isMenuOpen)
 end)
 
@@ -936,7 +839,7 @@ local function createToggleRow(key, defaultVal, initialState, hasInput, onToggle
 
 		box.FocusLost:Connect(function()
 			local num = tonumber(box.Text)
-			if num and onInput then onInput(num) end
+			if num then onInput(num) end
 		end)
 	end
 
@@ -1001,21 +904,6 @@ createToggleRow("PlayerESP", nil, Settings.PlayerESP, false, function(v) Setting
 createToggleRow("FruitESP", nil, Settings.FruitESP, false, function(v) setFruitESP(v) end)
 createToggleRow("CamAim", nil, Settings.CameraAimbot, false, function(v) Settings.CameraAimbot = v end)
 createToggleRow("SkillAim", nil, Settings.SkillAimbot, false, function(v) Settings.SkillAimbot = v end)
-
-createToggleRow("FastAttack", Settings.FastAttackDelay, Settings.FastAttack, true,
-	function(v)
-		Settings.FastAttack = v
-		if v then fastAttackLoop() end
-	end,
-	function(n) Settings.FastAttackDelay = math.max(0.05, n) end)
-
-createToggleRow("LongRange", Settings.LongRangeDist, Settings.LongRange, true,
-	function(v)
-		Settings.LongRange = v
-		if not v then restoreAllToolHitboxes() end
-	end,
-	function(n) Settings.LongRangeDist = n end)
-
 createToggleRow("WaterWalk", nil, Settings.WaterWalk, false, function(v) Settings.WaterWalk = v end)
 
 local function applyLanguage()
@@ -1025,7 +913,6 @@ local function applyLanguage()
 	paintAntiLag()
 	for _, fn in ipairs(refreshUIList) do fn() end
 	if Settings.PlayerESP then updatePlayerESP() end
-	if Settings.FruitESP then setFruitESP(true) end
 end
 
 LangBtn.MouseButton1Click:Connect(function()
