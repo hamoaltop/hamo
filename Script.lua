@@ -8,8 +8,6 @@ local Lighting = game:GetService("Lighting")
 local LocalPlayer = Players.LocalPlayer
 local Camera = Workspace.CurrentCamera
 
-local SILENT_AIM_DEBUG = true
-
 local Settings = {
 	Lang = "EN",
 	SpeedEnabled = false,
@@ -23,8 +21,7 @@ local Settings = {
 	SkillAimbot = false,
 	AimSmoothness = 0.55,
 	MaxAimDist = 250,
-	AntiLagUsed = false,
-	SkillSnapCam = true
+	AntiLagUsed = false
 }
 
 local Texts = {
@@ -196,9 +193,10 @@ local function setLockIndicator(targetPart)
 	lockGui.Adornee = targetPart
 end
 
--- ===== السرعة + القفز + إيم الكاميرا + تصويب المهارات =====
+-- ===== السرعة + القفز + الإيم المباشر =====
 local lastTargetScan = 0
 local cachedAimPart = nil
+local aimLocked = false
 
 RunService.RenderStepped:Connect(function(dt)
 	local char = LocalPlayer.Character
@@ -212,9 +210,6 @@ RunService.RenderStepped:Connect(function(dt)
 		if Settings.JumpEnabled then
 			hum.UseJumpPower = true
 			hum.JumpPower = tonumber(Settings.JumpValue) or 65
-		end
-		if not hum.AutoRotate then
-			hum.AutoRotate = true
 		end
 	end
 
@@ -235,39 +230,44 @@ RunService.RenderStepped:Connect(function(dt)
 		Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, aimPart.Position), alpha)
 	end
 
-	if Settings.SkillAimbot and aimPart and aimPart.Parent then
-		setLockIndicator(aimPart)
+	local aiming = false
+	if Settings.SkillAimbot and aimPart and aimPart.Parent and hum then
 		local dist = (aimPart.Position - Camera.CFrame.Position).Magnitude
 		if dist <= Settings.MaxAimDist then
 			currentAimTarget = aimPart
+			aiming = true
+			setLockIndicator(aimPart)
+
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			if root then
+				hum.AutoRotate = false
+				local look = Vector3.new(aimPart.Position.X, root.Position.Y, aimPart.Position.Z)
+				if (look - root.Position).Magnitude > 0.05 then
+					local targetCF = CFrame.lookAt(root.Position, look)
+					local alpha = 1 - math.exp(-18 * dt)
+					root.CFrame = root.CFrame:Lerp(targetCF, alpha)
+				end
+				aimLocked = true
+			end
 		else
 			currentAimTarget = nil
+			setLockIndicator(nil)
 		end
 	else
 		setLockIndicator(nil)
 		currentAimTarget = nil
 	end
+
+	if not aiming then
+		if aimLocked and hum then
+			hum.AutoRotate = true
+			aimLocked = false
+		end
+	end
 end)
 
--- ===== SILENT AIM =====
-local hookOK = false
-local fireLog = {}
-local dirFixes = 0
-local faceFixes = 0
-
-local function pushLog(s)
-	table.insert(fireLog, 1, s)
-	while #fireLog > 6 do
-		table.remove(fireLog)
-	end
-end
-
+-- ===== SILENT AIM (احتياطي للريموتات اللي فيها اتجاه) =====
 do
-	local function getRoot()
-		local char = LocalPlayer.Character
-		return char and char:FindFirstChild("HumanoidRootPart")
-	end
-
 	local function isNoise(self)
 		local n = self.Name
 		return string.find(n, "Analytics", 1, true)
@@ -277,57 +277,22 @@ do
 			or n == "Location"
 	end
 
-	local function isSkillRemote(self)
-		if not self:IsA("RemoteEvent") then return false end
-		local n = self.Name
-		return n == "RemoteEvent"
-			or string.find(n, "Comm", 1, true)
-			or string.find(n, "Skill", 1, true)
-			or string.find(n, "Cast", 1, true)
-			or string.find(n, "Attack", 1, true)
-	end
-
-	local function faceTarget(root, targetPos)
-		local look = Vector3.new(targetPos.X, root.Position.Y, targetPos.Z)
-		if (look - root.Position).Magnitude < 0.01 then
-			look = look + Vector3.new(0, 0, 1)
-		end
-		local oldCF = root.CFrame
-		root.CFrame = CFrame.lookAt(root.Position, look)
-		return oldCF
-	end
-
 	if hookmetamethod then
-		hookOK = true
 		local oldNamecall
 		oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
 			local method = getnamecallmethod()
 
-			if method ~= "FireServer" or isNoise(self) then
+			if (method ~= "FireServer" and method ~= "InvokeServer") or isNoise(self) then
 				return oldNamecall(self, ...)
 			end
 
 			local args = { ... }
 
-			if SILENT_AIM_DEBUG and Settings.SkillAimbot then
-				local types = {}
-				for i = 1, #args do
-					local t = typeof(args[i])
-					if t == "Vector3" then
-						t = string.format("V3(%.2f)", args[i].Magnitude)
-					end
-					types[i] = t
-				end
-				pushLog("FIRE:" .. tostring(self.Name) .. " [" .. table.concat(types, ",") .. "]")
-			end
-
 			if Settings.SkillAimbot and currentAimTarget and currentAimTarget.Parent then
 				local targetPos = currentAimTarget.Position
 				local cam = Workspace.CurrentCamera
-				local isSkill = isSkillRemote(self)
-
-				-- 1) Vector3 اتجاهي (طول ~1) أو CFrame: بدّل الاتجاه للهدف
 				local dirFixed = false
+
 				if cam then
 					local dir = (targetPos - cam.CFrame.Position).Unit
 					for i = 1, #args do
@@ -347,48 +312,12 @@ do
 				end
 
 				if dirFixed then
-					dirFixes = dirFixes + 1
-					if SILENT_AIM_DEBUG then
-						pushLog("-> dir-fix #" .. dirFixes)
-					end
 					return oldNamecall(self, table.unpack(args))
-				end
-
-				-- 2) الريموت مفيهوش اتجاه: لف الشخصية + snap للكاميرا لحظة الإطلاق
-				if isSkill then
-					local root = getRoot()
-					if root then
-						faceFixes = faceFixes + 1
-						local oldCF = faceTarget(root, targetPos)
-						local oldCamCF = nil
-
-						if Settings.SkillSnapCam and cam then
-							oldCamCF = cam.CFrame
-							cam.CFrame = CFrame.new(cam.CFrame.Position, targetPos)
-						end
-
-						if SILENT_AIM_DEBUG then
-							pushLog("-> snap-fix #" .. faceFixes)
-						end
-
-						local res = oldNamecall(self, ...)
-
-						task.delay(0.05, function()
-							local r = getRoot()
-							if r then r.CFrame = oldCF end
-							if oldCamCF and cam then cam.CFrame = oldCamCF end
-						end)
-						return res
-					end
 				end
 			end
 
 			return oldNamecall(self, ...)
 		end)
-	end
-
-	if not hookOK then
-		warn("[HAMO] hookmetamethod غير متاح في الـ executor.")
 	end
 end
 
@@ -764,56 +693,6 @@ ScrollList.Parent = MainFrame
 local Layout = Instance.new("UIListLayout")
 Layout.Padding = UDim.new(0, 8)
 Layout.Parent = ScrollList
-
--- ===== لوحة التشخيص =====
-local DebugLabel = Instance.new("TextLabel")
-DebugLabel.Name = "HamoDebug"
-DebugLabel.Size = UDim2.new(0, 320, 0, 130)
-DebugLabel.Position = UDim2.new(0, 10, 1, -140)
-DebugLabel.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-DebugLabel.BackgroundTransparency = 0.35
-DebugLabel.TextColor3 = Color3.fromRGB(0, 255, 102)
-DebugLabel.TextSize = 11
-DebugLabel.Font = Enum.Font.Code
-DebugLabel.TextXAlignment = Enum.TextXAlignment.Left
-DebugLabel.TextYAlignment = Enum.TextYAlignment.Top
-DebugLabel.TextWrapped = true
-DebugLabel.Visible = SILENT_AIM_DEBUG
-DebugLabel.Parent = ScreenGui
-Instance.new("UICorner", DebugLabel).CornerRadius = UDim.new(0, 6)
-
-task.spawn(function()
-	while task.wait(0.3) do
-		if not SILENT_AIM_DEBUG then
-			DebugLabel.Visible = false
-			continue
-		end
-		DebugLabel.Visible = true
-
-		local tgt = "none"
-		if currentAimTarget and currentAimTarget.Parent then
-			local dist = (currentAimTarget.Position - Workspace.CurrentCamera.CFrame.Position).Magnitude
-			tgt = string.format("%s (%dm)", currentAimTarget.Parent.Name, math.floor(dist))
-		end
-
-		local char = LocalPlayer.Character
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		local hp = hum and math.floor(hum.Health) or 0
-
-		local lines = {
-			"hook: " .. (hookOK and "OK" or "MISSING"),
-			"aim: " .. (Settings.SkillAimbot and "ON" or "OFF"),
-			"dir-fix: " .. dirFixes .. " | snap-fix: " .. faceFixes,
-			"hp: " .. hp,
-			"target: " .. tgt,
-			"--- fire log ---"
-		}
-		for _, l in ipairs(fireLog) do
-			table.insert(lines, l)
-		end
-		DebugLabel.Text = table.concat(lines, "\n")
-	end
-end)
 
 local typeToken = 0
 local function typeTitle(fullText)
