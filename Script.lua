@@ -202,24 +202,20 @@ local function setLockIndicator(targetPart)
 end
 
 -- ===== السرعة + القفز + إيم الكاميرا + تصويب المهارات (silent) =====
-RunService.RenderStepped:Connect(function()
+RunService.RenderStepped:Connect(function(dt)
 	local char = LocalPlayer.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	Camera = Workspace.CurrentCamera
 
 	if hum then
+		-- ما بنفرضش أي قيمة لما يكونوا مقفولين (عشان منلغيش سرعة اللعبة)
 		if Settings.SpeedEnabled then
 			hum.WalkSpeed = tonumber(Settings.SpeedValue) or 28
-		elseif hum.WalkSpeed ~= 16 then
-			hum.WalkSpeed = 16
 		end
 
 		if Settings.JumpEnabled then
 			hum.UseJumpPower = true
 			hum.JumpPower = tonumber(Settings.JumpValue) or 65
-		elseif hum.UseJumpPower then
-			hum.UseJumpPower = false
-			hum.JumpHeight = 7.2
 		end
 
 		if not hum.AutoRotate then
@@ -231,7 +227,8 @@ RunService.RenderStepped:Connect(function()
 	local aimPart = targetHead or targetRoot
 
 	if Settings.CameraAimbot and Camera and aimPart then
-		Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, aimPart.Position), 0.35)
+		local alpha = 1 - math.exp(-0.35 * 8 * dt)
+		Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, aimPart.Position), alpha)
 	end
 
 	-- تصويب المهارات: بدون تدوير الكاميرا (silent aim بيتصرف في الريموت)
@@ -854,8 +851,36 @@ antiLagBtn.MouseButton1Click:Connect(function()
 	paintAntiLag()
 end)
 
-createToggleRow("Speed", Settings.SpeedValue, Settings.SpeedEnabled, true, function(v) Settings.SpeedEnabled = v end, function(n) Settings.SpeedValue = n end)
-createToggleRow("Jump", Settings.JumpValue, Settings.JumpEnabled, true, function(v) Settings.JumpEnabled = v end, function(n) Settings.JumpValue = n end)
+-- استرجاع القيم الأصلية مرة واحدة عند إطفاء التوجل
+local function restoreSpeed()
+	local char = LocalPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if hum then hum.WalkSpeed = 16 end
+end
+
+local function restoreJump()
+	local char = LocalPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.UseJumpPower = false
+		hum.JumpHeight = 7.2
+	end
+end
+
+createToggleRow("Speed", Settings.SpeedValue, Settings.SpeedEnabled, true,
+	function(v)
+		Settings.SpeedEnabled = v
+		if not v then restoreSpeed() end
+	end,
+	function(n) Settings.SpeedValue = n end)
+
+createToggleRow("Jump", Settings.JumpValue, Settings.JumpEnabled, true,
+	function(v)
+		Settings.JumpEnabled = v
+		if not v then restoreJump() end
+	end,
+	function(n) Settings.JumpValue = n end)
+
 createToggleRow("PlayerESP", nil, Settings.PlayerESP, false, function(v) Settings.PlayerESP = v; updatePlayerESP() end)
 createToggleRow("FruitESP", nil, Settings.FruitESP, false, function(v) setFruitESP(v) end)
 createToggleRow("CamAim", nil, Settings.CameraAimbot, false, function(v) Settings.CameraAimbot = v end)
