@@ -4,28 +4,71 @@ local Workspace = game:GetService("Workspace")
 local Lighting = game:GetService("Lighting")
 
 local LocalPlayer = Players.LocalPlayer
+local Mouse = LocalPlayer:GetMouse()
+local Camera = Workspace.CurrentCamera
 
--- إعدادات الحالة
 local Settings = {
+    Lang = "EN", -- "EN" or "AR"
     SpeedEnabled = false,
     SpeedValue = 28,
     JumpEnabled = false,
     JumpValue = 65,
     PlayerESP = false,
     FruitESP = false,
+    CameraAimbot = false,
+    SkillAimbot = false,
     AntiLagUsed = false
 }
 
--- 1) الوقوف على الماية إجبارياً (دائم ولا يتوقف)
+local Texts = {
+    EN = {
+        Title = "ROOT@HAMO_HUB:~# WATER_ON",
+        LangBtn = "AR",
+        AntiLag = "> EXEC: ANTI_LAG",
+        AntiLagDone = "[OK] ANTI_LAG_ACTIVE",
+        Speed = "SPEED",
+        Jump = "JUMP",
+        PlayerESP = "ESP_PLAYERS",
+        FruitESP = "ESP_FRUITS",
+        CamAim = "AIM_CAM",
+        SkillAim = "AIM_SKILL",
+        FruitTag = "[FRUIT: %s | %dm]"
+    },
+    AR = {
+        Title = "HAMO HUB • تحكم التيرمينال",
+        LangBtn = "EN",
+        AntiLag = "⚡ تقليل اللاج",
+        AntiLagDone = "✓ تم تقليل اللاج",
+        Speed = "السرعة",
+        Jump = "القفز",
+        PlayerESP = "كشف اللاعبين",
+        FruitESP = "كشف الفواكه",
+        CamAim = "تصويب الكاميرا",
+        SkillAim = "تصويب المهارات",
+        FruitTag = "فاكهة: %s [%dم]"
+    }
+}
+
+local function getText(key)
+    local dict = Texts[Settings.Lang] or Texts.EN
+    return dict[key] or Texts.EN[key]
+end
+
+local function getFont()
+    return (Settings.Lang == "AR") and Enum.Font.GothamBold or Enum.Font.Code
+end
+
+-- 1) الوقوف الدائم على الماية
 local waterPart = Instance.new("Part")
 waterPart.Name = "HamoWaterPlatform"
 waterPart.Anchored = true
 waterPart.CanCollide = true
 waterPart.Transparency = 1
-waterPart.Size = Vector3.new(45, 1, 45)
+waterPart.Size = Vector3.new(55, 1, 55)
 waterPart.Parent = Workspace
 
 RunService.Heartbeat:Connect(function()
+    Camera = Workspace.CurrentCamera
     local char = LocalPlayer.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if root then
@@ -38,26 +81,70 @@ RunService.Heartbeat:Connect(function()
     end
 end)
 
--- تطبيق السرعة والقفز باستمرار عند التفعيل
+-- أقرب لاعب حيّ
+local function getClosestPlayerTarget()
+    local char = LocalPlayer.Character
+    local myRoot = char and char:FindFirstChild("HumanoidRootPart")
+    if not myRoot then return nil, nil end
+
+    local closestHead, closestRoot = nil, nil
+    local shortestDist = math.huge
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character then
+            local tHum = plr.Character:FindFirstChildOfClass("Humanoid")
+            local tHead = plr.Character:FindFirstChild("Head")
+            local tRoot = plr.Character:FindFirstChild("HumanoidRootPart")
+            if tHum and tHum.Health > 0 and tRoot then
+                local dist = (myRoot.Position - tRoot.Position).Magnitude
+                if dist < shortestDist then
+                    shortestDist = dist
+                    closestHead = tHead or tRoot
+                    closestRoot = tRoot
+                end
+            end
+        end
+    end
+    return closestHead, closestRoot
+end
+
+-- السرعة + القفز + إيمبوت الكاميرا + إيمبوت المهارات (بدون لف الجسم)
 RunService.RenderStepped:Connect(function()
     local char = LocalPlayer.Character
     local hum = char and char:FindFirstChildOfClass("Humanoid")
+    Camera = Workspace.CurrentCamera
+
     if hum then
-        if Settings.SpeedEnabled then
-            hum.WalkSpeed = tonumber(Settings.SpeedValue) or 28
-        end
+        if Settings.SpeedEnabled then hum.WalkSpeed = tonumber(Settings.SpeedValue) or 28 end
         if Settings.JumpEnabled then
             hum.UseJumpPower = true
             hum.JumpPower = tonumber(Settings.JumpValue) or 65
         end
+        if not hum.AutoRotate then hum.AutoRotate = true end
+    end
+
+    local targetHead, targetRoot = getClosestPlayerTarget()
+
+    if Settings.CameraAimbot and Camera and targetHead then
+        Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, targetHead.Position), 0.35)
+    end
+
+    if Settings.SkillAimbot and Mouse and (targetHead or targetRoot) then
+        local aimPos = (targetHead and targetHead.Position) or targetRoot.Position
+        pcall(function()
+            Mouse.Hit = CFrame.new(aimPos)
+            if Camera then
+                local origin = Camera.CFrame.Position
+                Mouse.UnitRay = Ray.new(origin, (aimPos - origin).Unit * 1000)
+            end
+        end)
     end
 end)
 
--- 2) دالة تقليل اللاج
+-- تقليل اللاج
 local function applyAntiLag()
     if Settings.AntiLagUsed then return end
     Settings.AntiLagUsed = true
-
     Lighting.GlobalShadows = false
     Lighting.FogEnd = 9e9
     for _, v in ipairs(Workspace:GetDescendants()) do
@@ -72,181 +159,152 @@ local function applyAntiLag()
     end
 end
 
--- دوال مساعدة لجلب المسافة والاسم الحقيقي للفاكهة
 local function getDistance(targetPos)
-    local char = LocalPlayer.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
     if not root or not targetPos then return 0 end
     return math.floor((root.Position - targetPos).Magnitude)
 end
 
-local function getFruitName(obj)
-    local rawName = obj.Name
-    if obj:IsA("Tool") and obj.ToolTip ~= "" then
-        rawName = obj.ToolTip
-    end
-    local attrName = obj:GetAttribute("FruitName") or obj:GetAttribute("ItemName")
-    if type(attrName) == "string" and attrName ~= "" then
-        rawName = attrName
-    end
-    return rawName
+local function getTeamColor(plr)
+    local teamName = plr.Team and string.lower(plr.Team.Name) or ""
+    if string.find(teamName, "marine") then return Color3.fromRGB(0, 229, 255) end
+    return Color3.fromRGB(255, 42, 85)
 end
 
-local function getFruitAnchor(obj)
-    if obj:IsA("BasePart") then return obj end
-    if obj:IsA("Model") then
-        return obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart", true)
-    end
-    if obj:IsA("Tool") then
-        return obj:FindFirstChild("Handle") or obj:FindFirstChildWhichIsA("BasePart", true)
-    end
-    return nil
-end
-
--- 3) ESP اللاعبين (الاسم + المسافة)
+-- ESP اللاعبين
 local function clearPlayerESP()
     for _, plr in ipairs(Players:GetPlayers()) do
-        if plr.Character and plr.Character:FindFirstChild("HamoPlayerESP") then
-            plr.Character.HamoPlayerESP:Destroy()
-        end
+        local head = plr.Character and plr.Character:FindFirstChild("Head")
+        if head and head:FindFirstChild("HamoPlayerESP") then head.HamoPlayerESP:Destroy() end
     end
 end
 
 local function updatePlayerESP()
-    if not Settings.PlayerESP then
-        clearPlayerESP()
-        return
-    end
-
+    if not Settings.PlayerESP then clearPlayerESP() return end
     for _, plr in ipairs(Players:GetPlayers()) do
         if plr ~= LocalPlayer and plr.Character then
             local head = plr.Character:FindFirstChild("Head")
             local root = plr.Character:FindFirstChild("HumanoidRootPart")
-            if head and root then
+            local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+            if head and root and hum and hum.Health > 0 then
                 local bill = head:FindFirstChild("HamoPlayerESP")
                 if not bill then
                     bill = Instance.new("BillboardGui")
                     bill.Name = "HamoPlayerESP"
                     bill.Adornee = head
-                    bill.Size = UDim2.new(0, 180, 0, 38)
-                    bill.StudsOffset = Vector3.new(0, 2.6, 0)
+                    bill.Size = UDim2.new(0, 220, 0, 40)
+                    bill.StudsOffset = Vector3.new(0, 2.7, 0)
                     bill.AlwaysOnTop = true
                     bill.Parent = head
-
                     local lbl = Instance.new("TextLabel")
                     lbl.Name = "Label"
                     lbl.Size = UDim2.new(1, 0, 1, 0)
                     lbl.BackgroundTransparency = 1
-                    lbl.TextColor3 = Color3.fromRGB(255, 90, 90)
                     lbl.TextStrokeTransparency = 0.2
-                    lbl.Font = Enum.Font.GothamBold
                     lbl.TextSize = 13
                     lbl.Parent = bill
                 end
-
                 local lbl = bill:FindFirstChild("Label")
                 if lbl then
-                    local dist = getDistance(root.Position)
-                    lbl.Text = string.format("%s [%dm]", plr.Name, dist)
+                    lbl.Font = getFont()
+                    lbl.TextColor3 = getTeamColor(plr)
+                    if Settings.Lang == "AR" then
+                        lbl.Text = string.format("%s [%dم]", plr.Name, getDistance(root.Position))
+                    else
+                        lbl.Text = string.format(">[ %s | %dm ]", plr.Name, getDistance(root.Position))
+                    end
                 end
+            elseif head and head:FindFirstChild("HamoPlayerESP") then
+                head.HamoPlayerESP:Destroy()
             end
         end
     end
 end
 
--- 4) ESP الفواكه (اسم الفاكهة + المسافة)
+-- ESP الفواكه الحقيقية فقط
+local blocked = {"mesh","cylinder","island","boss","arena","door","tree","rock","water","ocean","part","spawn","npc","shop","boat","ship"}
+local function isBlocked(n)
+    for _, w in ipairs(blocked) do if string.find(n, w, 1, true) then return true end end
+    return false
+end
+
+local function getRealFruitAnchor(obj)
+    local n = string.lower(obj.Name)
+    if string.find(n, "meshes/", 1, true) or isBlocked(n) then return nil end
+    if Players:GetPlayerFromCharacter(obj.Parent) or Players:GetPlayerFromCharacter(obj) then return nil end
+    if obj:IsA("Tool") then
+        local h = obj:FindFirstChild("Handle")
+        if h and h:IsA("BasePart") then return h, obj.Name end
+    elseif obj:IsA("Model") then
+        local h = obj:FindFirstChild("Handle") or obj:FindFirstChildWhichIsA("BasePart")
+        if h and (string.find(n, "fruit", 1, true) or obj:GetAttribute("FruitName") ~= nil) then
+            return h, tostring(obj:GetAttribute("FruitName") or obj.Name)
+        end
+    elseif obj:IsA("BasePart") and obj.Parent and obj.Parent:IsA("Model") then
+        local pn = string.lower(obj.Parent.Name)
+        if string.find(pn, "fruit", 1, true) and not isBlocked(pn) then return obj, obj.Parent.Name end
+    end
+    return nil
+end
+
 local function clearFruitESP()
     for _, obj in ipairs(Workspace:GetDescendants()) do
-        if obj.Name == "HamoFruitESP" then
-            obj:Destroy()
-        end
+        if obj.Name == "HamoFruitESP" then obj:Destroy() end
     end
 end
 
 local function updateFruitESP()
-    if not Settings.FruitESP then
-        clearFruitESP()
-        return
-    end
-
-    local activeAnchors = {}
-
+    if not Settings.FruitESP then clearFruitESP() return end
+    local active = {}
     for _, obj in ipairs(Workspace:GetDescendants()) do
-        local isFruit = false
-        if obj:IsA("Tool") and string.find(string.lower(obj.Name), "fruit") then
-            isFruit = true
-        elseif (obj:IsA("Model") or obj:IsA("BasePart")) and string.find(string.lower(obj.Name), "fruit") and not obj:IsDescendantOf(Workspace) == false then
-            if not Players:GetPlayerFromCharacter(obj.Parent) and not Players:GetPlayerFromCharacter(obj) then
-                isFruit = true
+        local anchor, name = getRealFruitAnchor(obj)
+        if anchor and name then
+            active[anchor] = true
+            local bill = anchor:FindFirstChild("HamoFruitESP")
+            if not bill then
+                bill = Instance.new("BillboardGui")
+                bill.Name = "HamoFruitESP"
+                bill.Adornee = anchor
+                bill.Size = UDim2.new(0, 220, 0, 40)
+                bill.StudsOffset = Vector3.new(0, 2.2, 0)
+                bill.AlwaysOnTop = true
+                bill.Parent = anchor
+                local lbl = Instance.new("TextLabel")
+                lbl.Name = "Label"
+                lbl.Size = UDim2.new(1, 0, 1, 0)
+                lbl.BackgroundTransparency = 1
+                lbl.TextColor3 = Color3.fromRGB(0, 255, 102)
+                lbl.TextStrokeTransparency = 0.2
+                lbl.TextSize = 13
+                lbl.Parent = bill
             end
-        end
-
-        if isFruit then
-            local anchor = getFruitAnchor(obj)
-            if anchor then
-                activeAnchors[anchor] = true
-                local bill = anchor:FindFirstChild("HamoFruitESP")
-                if not bill then
-                    bill = Instance.new("BillboardGui")
-                    bill.Name = "HamoFruitESP"
-                    bill.Adornee = anchor
-                    bill.Size = UDim2.new(0, 200, 0, 38)
-                    bill.StudsOffset = Vector3.new(0, 2.2, 0)
-                    bill.AlwaysOnTop = true
-                    bill.Parent = anchor
-
-                    local lbl = Instance.new("TextLabel")
-                    lbl.Name = "Label"
-                    lbl.Size = UDim2.new(1, 0, 1, 0)
-                    lbl.BackgroundTransparency = 1
-                    lbl.TextColor3 = Color3.fromRGB(90, 255, 140)
-                    lbl.TextStrokeTransparency = 0.2
-                    lbl.Font = Enum.Font.GothamBold
-                    lbl.TextSize = 13
-                    lbl.Parent = bill
-                end
-
-                local lbl = bill:FindFirstChild("Label")
-                if lbl then
-                    local dist = getDistance(anchor.Position)
-                    local fruitName = getFruitName(obj)
-                    lbl.Text = string.format("🍎 %s [%dm]", fruitName, dist)
-                end
+            local lbl = bill:FindFirstChild("Label")
+            if lbl then
+                lbl.Font = getFont()
+                lbl.Text = string.format(getText("FruitTag"), name, getDistance(anchor.Position))
             end
         end
     end
-
     for _, obj in ipairs(Workspace:GetDescendants()) do
-        if obj.Name == "HamoFruitESP" and not activeAnchors[obj.Parent] then
-            obj:Destroy()
-        end
+        if obj.Name == "HamoFruitESP" and not active[obj.Parent] then obj:Destroy() end
     end
 end
 
--- تحديث المسافات والأسماء بشكل مستمر
 task.spawn(function()
     while task.wait(0.6) do
-        if Settings.PlayerESP then
-            updatePlayerESP()
-        end
-        if Settings.FruitESP then
-            updateFruitESP()
-        end
+        if Settings.PlayerESP then updatePlayerESP() end
+        if Settings.FruitESP then updateFruitESP() end
     end
 end)
 
 Players.PlayerRemoving:Connect(function(plr)
-    if plr.Character and plr.Character:FindFirstChild("Head") then
-        local esp = plr.Character.Head:FindFirstChild("HamoPlayerESP")
-        if esp then esp:Destroy() end
-    end
+    local head = plr.Character and plr.Character:FindFirstChild("Head")
+    if head and head:FindFirstChild("HamoPlayerESP") then head.HamoPlayerESP:Destroy() end
 end)
 
--- 5) الواجهة (مربع صغير جانبي + قائمة متوسطة مرتبة)
+-- الواجهة
 local parentGui = (gethui and gethui()) or LocalPlayer:WaitForChild("PlayerGui")
-if parentGui:FindFirstChild("HamoHubGui") then
-    parentGui.HamoHubGui:Destroy()
-end
+if parentGui:FindFirstChild("HamoHubGui") then parentGui.HamoHubGui:Destroy() end
 
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "HamoHubGui"
@@ -254,131 +312,176 @@ ScreenGui.ResetOnSpawn = false
 ScreenGui.Parent = parentGui
 
 local ToggleSquare = Instance.new("TextButton")
-ToggleSquare.Size = UDim2.new(0, 48, 0, 48)
-ToggleSquare.Position = UDim2.new(0, 14, 0.4, 0)
-ToggleSquare.BackgroundColor3 = Color3.fromRGB(28, 30, 38)
-ToggleSquare.TextColor3 = Color3.fromRGB(255, 255, 255)
-ToggleSquare.Font = Enum.Font.GothamBold
-ToggleSquare.TextSize = 13
-ToggleSquare.Text = "HAMO"
+ToggleSquare.Size = UDim2.new(0, 54, 0, 54)
+ToggleSquare.Position = UDim2.new(0, 14, 0.38, 0)
+ToggleSquare.BackgroundColor3 = Color3.fromRGB(8, 10, 8)
+ToggleSquare.TextColor3 = Color3.fromRGB(0, 255, 102)
+ToggleSquare.Font = Enum.Font.Code
+ToggleSquare.TextSize = 12
+ToggleSquare.Text = ">_HAMO"
 ToggleSquare.Active = true
 ToggleSquare.Draggable = true
 ToggleSquare.Parent = ScreenGui
-Instance.new("UICorner", ToggleSquare).CornerRadius = UDim.new(0, 10)
+Instance.new("UICorner", ToggleSquare).CornerRadius = UDim.new(0, 8)
+local ts = Instance.new("UIStroke") ts.Color = Color3.fromRGB(0, 229, 255) ts.Thickness = 1.5 ts.Parent = ToggleSquare
 
 local MainFrame = Instance.new("Frame")
-MainFrame.Size = UDim2.new(0, 320, 0, 250)
-MainFrame.Position = UDim2.new(0, 74, 0.28, 0)
-MainFrame.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
+MainFrame.Size = UDim2.new(0, 344, 0, 326)
+MainFrame.Position = UDim2.new(0, 78, 0.22, 0)
+MainFrame.BackgroundColor3 = Color3.fromRGB(8, 11, 9)
 MainFrame.BorderSizePixel = 0
-MainFrame.Visible = true
 MainFrame.Active = true
 MainFrame.Draggable = true
 MainFrame.Parent = ScreenGui
-Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 12)
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 10)
+local fs = Instance.new("UIStroke") fs.Color = Color3.fromRGB(0, 255, 102) fs.Thickness = 1.5 fs.Transparency = 0.4 fs.Parent = MainFrame
+
+local Header = Instance.new("Frame")
+Header.Size = UDim2.new(1, -16, 0, 42)
+Header.Position = UDim2.new(0, 8, 0, 6)
+Header.BackgroundColor3 = Color3.fromRGB(12, 16, 13)
+Header.Parent = MainFrame
+Instance.new("UICorner", Header).CornerRadius = UDim.new(0, 8)
 
 local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(1, -16, 0, 34)
-Title.Position = UDim2.new(0, 8, 0, 6)
+Title.Size = UDim2.new(1, -74, 1, 0)
+Title.Position = UDim2.new(0, 10, 0, 0)
 Title.BackgroundTransparency = 1
-Title.TextColor3 = Color3.fromRGB(255, 255, 255)
-Title.Font = Enum.Font.GothamBold
-Title.TextSize = 15
-Title.Text = "Hamo Hub | Water Lock ON"
-Title.Parent = MainFrame
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.TextColor3 = Color3.fromRGB(0, 255, 102)
+Title.TextSize = 13
+Title.Text = getText("Title")
+Title.Parent = Header
 
-local List = Instance.new("Frame")
-List.Size = UDim2.new(1, -16, 1, -48)
-List.Position = UDim2.new(0, 8, 0, 42)
-List.BackgroundTransparency = 1
-List.Parent = MainFrame
+local LangBtn = Instance.new("TextButton")
+LangBtn.Size = UDim2.new(0, 56, 0, 30)
+LangBtn.Position = UDim2.new(1, -64, 0.5, -15)
+LangBtn.BackgroundColor3 = Color3.fromRGB(10, 24, 28)
+LangBtn.TextColor3 = Color3.fromRGB(0, 229, 255)
+LangBtn.Font = Enum.Font.GothamBold
+LangBtn.TextSize = 12
+LangBtn.Text = getText("LangBtn")
+LangBtn.Parent = Header
+Instance.new("UICorner", LangBtn).CornerRadius = UDim.new(0, 7)
+local ls = Instance.new("UIStroke") ls.Color = Color3.fromRGB(0, 229, 255) ls.Thickness = 1.2 ls.Parent = LangBtn
+
+local ScrollList = Instance.new("ScrollingFrame")
+ScrollList.Size = UDim2.new(1, -16, 1, -60)
+ScrollList.Position = UDim2.new(0, 8, 0, 54)
+ScrollList.BackgroundTransparency = 1
+ScrollList.ScrollBarThickness = 4
+ScrollList.ScrollBarImageColor3 = Color3.fromRGB(0, 255, 102)
+ScrollList.CanvasSize = UDim2.new(0, 0, 0, 365)
+ScrollList.Parent = MainFrame
 
 local Layout = Instance.new("UIListLayout")
 Layout.Padding = UDim.new(0, 8)
-Layout.Parent = List
+Layout.Parent = ScrollList
 
-ToggleSquare.MouseButton1Click:Connect(function()
-    MainFrame.Visible = not MainFrame.Visible
-end)
+ToggleSquare.MouseButton1Click:Connect(function() MainFrame.Visible = not MainFrame.Visible end)
 
-local function createToggleRow(labelText, defaultVal, hasInput, onToggle, onInput)
+local refreshUIList = {}
+
+local function createToggleRow(key, defaultVal, hasInput, onToggle, onInput)
     local row = Instance.new("Frame")
-    row.Size = UDim2.new(1, 0, 0, 34)
+    row.Size = UDim2.new(1, -4, 0, 38)
     row.BackgroundTransparency = 1
-    row.Parent = List
+    row.Parent = ScrollList
 
     local btn = Instance.new("TextButton")
-    btn.Size = hasInput and UDim2.new(0.64, -4, 1, 0) or UDim2.new(1, 0, 1, 0)
-    btn.BackgroundColor3 = Color3.fromRGB(40, 44, 56)
-    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    btn.Font = Enum.Font.GothamSemibold
+    btn.Size = hasInput and UDim2.new(0.66, -4, 1, 0) or UDim2.new(1, 0, 1, 0)
+    btn.BackgroundColor3 = Color3.fromRGB(13, 17, 14)
+    btn.TextColor3 = Color3.fromRGB(200, 255, 215)
     btn.TextSize = 13
-    btn.Text = labelText .. ": OFF"
     btn.Parent = row
     Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+    local bs = Instance.new("UIStroke") bs.Color = Color3.fromRGB(0, 255, 102) bs.Thickness = 1 bs.Transparency = 0.5 bs.Parent = btn
 
     local state = false
+    local box = nil
+
+    local function paint()
+        local label = getText(key)
+        btn.Font = getFont()
+        if Settings.Lang == "AR" then
+            btn.Text = label .. (state and "  •  مفعّل" or "  •  مقفول")
+        else
+            btn.Text = (state and "[#] " or "[ ] ") .. label
+        end
+        btn.TextColor3 = state and Color3.fromRGB(0, 255, 102) or Color3.fromRGB(200, 255, 215)
+        btn.BackgroundColor3 = state and Color3.fromRGB(15, 30, 20) or Color3.fromRGB(13, 17, 14)
+        if box then box.Font = getFont() end
+    end
+
     btn.MouseButton1Click:Connect(function()
         state = not state
-        btn.Text = labelText .. (state and ": ON" or ": OFF")
-        btn.BackgroundColor3 = state and Color3.fromRGB(38, 130, 85) or Color3.fromRGB(40, 44, 56)
+        paint()
         onToggle(state)
     end)
 
     if hasInput then
-        local box = Instance.new("TextBox")
-        box.Size = UDim2.new(0.36, -4, 1, 0)
-        box.Position = UDim2.new(0.64, 4, 0, 0)
-        box.BackgroundColor3 = Color3.fromRGB(32, 35, 44)
-        box.TextColor3 = Color3.fromRGB(255, 255, 255)
-        box.Font = Enum.Font.Gotham
+        box = Instance.new("TextBox")
+        box.Size = UDim2.new(0.34, -4, 1, 0)
+        box.Position = UDim2.new(0.66, 4, 0, 0)
+        box.BackgroundColor3 = Color3.fromRGB(10, 14, 11)
+        box.TextColor3 = Color3.fromRGB(0, 229, 255)
         box.TextSize = 13
         box.Text = tostring(defaultVal)
         box.ClearTextOnFocus = false
         box.Parent = row
         Instance.new("UICorner", box).CornerRadius = UDim.new(0, 8)
-
+        local bx = Instance.new("UIStroke") bx.Color = Color3.fromRGB(0, 229, 255) bx.Thickness = 1 bx.Transparency = 0.6 bx.Parent = box
         box.FocusLost:Connect(function()
             local num = tonumber(box.Text)
             if num then onInput(num) end
         end)
     end
+
+    paint()
+    table.insert(refreshUIList, paint)
 end
 
 local antiLagBtn = Instance.new("TextButton")
-antiLagBtn.Size = UDim2.new(1, 0, 0, 34)
-antiLagBtn.BackgroundColor3 = Color3.fromRGB(58, 75, 130)
-antiLagBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-antiLagBtn.Font = Enum.Font.GothamBold
+antiLagBtn.Size = UDim2.new(1, -4, 0, 38)
+antiLagBtn.BackgroundColor3 = Color3.fromRGB(13, 17, 14)
+antiLagBtn.TextColor3 = Color3.fromRGB(0, 255, 102)
 antiLagBtn.TextSize = 13
-antiLagBtn.Text = "تقليل اللاج (FPS Boost)"
-antiLagBtn.Parent = List
+antiLagBtn.Parent = ScrollList
 Instance.new("UICorner", antiLagBtn).CornerRadius = UDim.new(0, 8)
+local as = Instance.new("UIStroke") as.Color = Color3.fromRGB(0, 255, 102) as.Thickness = 1 as.Parent = antiLagBtn
+
+local function paintAntiLag()
+    antiLagBtn.Font = getFont()
+    antiLagBtn.Text = Settings.AntiLagUsed and getText("AntiLagDone") or getText("AntiLag")
+    antiLagBtn.BackgroundColor3 = Settings.AntiLagUsed and Color3.fromRGB(15, 35, 22) or Color3.fromRGB(13, 17, 14)
+end
 
 antiLagBtn.MouseButton1Click:Connect(function()
     applyAntiLag()
-    antiLagBtn.Text = "تم تقليل اللاج ✓"
-    antiLagBtn.BackgroundColor3 = Color3.fromRGB(38, 130, 85)
+    paintAntiLag()
 end)
 
-createToggleRow("السرعة", Settings.SpeedValue, true, function(v)
-    Settings.SpeedEnabled = v
-end, function(num)
-    Settings.SpeedValue = num
+createToggleRow("Speed", Settings.SpeedValue, true, function(v) Settings.SpeedEnabled = v end, function(n) Settings.SpeedValue = n end)
+createToggleRow("Jump", Settings.JumpValue, true, function(v) Settings.JumpEnabled = v end, function(n) Settings.JumpValue = n end)
+createToggleRow("PlayerESP", false, false, function(v) Settings.PlayerESP = v updatePlayerESP() end)
+createToggleRow("FruitESP", false, false, function(v) Settings.FruitESP = v updateFruitESP() end)
+createToggleRow("CamAim", false, false, function(v) Settings.CameraAimbot = v end)
+createToggleRow("SkillAim", false, false, function(v) Settings.SkillAimbot = v end)
+
+local function applyLanguage()
+    Title.Font = getFont()
+    Title.Text = getText("Title")
+    Title.TextXAlignment = (Settings.Lang == "AR") and Enum.TextXAlignment.Right or Enum.TextXAlignment.Left
+    LangBtn.Text = getText("LangBtn")
+    paintAntiLag()
+    for _, fn in ipairs(refreshUIList) do fn() end
+    if Settings.PlayerESP then updatePlayerESP() end
+    if Settings.FruitESP then updateFruitESP() end
+end
+
+LangBtn.MouseButton1Click:Connect(function()
+    Settings.Lang = (Settings.Lang == "EN") and "AR" or "EN"
+    applyLanguage()
 end)
 
-createToggleRow("القفز", Settings.JumpValue, true, function(v)
-    Settings.JumpEnabled = v
-end, function(num)
-    Settings.JumpValue = num
-end)
-
-createToggleRow("ESP اللاعبين", false, false, function(v)
-    Settings.PlayerESP = v
-    updatePlayerESP()
-end)
-
-createToggleRow("ESP الفواكه", false, false, function(v)
-    Settings.FruitESP = v
-    updateFruitESP()
-end)
+applyLanguage()
