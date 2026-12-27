@@ -31,8 +31,7 @@ local Texts = {
         PlayerESP = "ESP_PLAYERS",
         FruitESP = "ESP_FRUITS",
         CamAim = "AIM_CAM",
-        SkillAim = "AIM_SKILL",
-        FruitTag = "[FRUIT: %s | %dm]"
+        SkillAim = "AIM_SKILL"
     },
     AR = {
         Title = "HAMO HUB • تحكم التيرمينال",
@@ -44,8 +43,7 @@ local Texts = {
         PlayerESP = "كشف اللاعبين",
         FruitESP = "كشف الفواكه",
         CamAim = "تصويب الكاميرا",
-        SkillAim = "تصويب المهارات",
-        FruitTag = "فاكهة: %s [%dم]"
+        SkillAim = "تصويب المهارات"
     }
 }
 
@@ -221,77 +219,141 @@ local function updatePlayerESP()
     end
 end
 
--- ESP الفواكه الحقيقية فقط
-local blocked = {"mesh","cylinder","island","boss","arena","door","tree","rock","water","ocean","part","spawn","npc","shop","boat","ship"}
-local function isBlocked(n)
-    for _, w in ipairs(blocked) do if string.find(n, w, 1, true) then return true end end
+-- ESP الفواكه المرسوبة فقط (بدون شوب / راندوم / NPCs - الاسم فقط)
+local blockedWords = {
+    "dealer", "gacha", "shop", "random", "vendor", "npc", "quest", "raid",
+    "mastery", "awakening", "title", "boat", "ship", "island", "boss",
+    "arena", "door", "tree", "rock", "water", "ocean", "spawn", "mesh", "cylinder"
+}
+
+local function hasBlockedWord(text)
+    local lower = string.lower(text or "")
+    for _, w in ipairs(blockedWords) do
+        if string.find(lower, w, 1, true) then
+            return true
+        end
+    end
     return false
 end
 
-local function getRealFruitAnchor(obj)
-    local n = string.lower(obj.Name)
-    if string.find(n, "meshes/", 1, true) or isBlocked(n) then return nil end
-    if Players:GetPlayerFromCharacter(obj.Parent) or Players:GetPlayerFromCharacter(obj) then return nil end
-    if obj:IsA("Tool") then
-        local h = obj:FindFirstChild("Handle")
-        if h and h:IsA("BasePart") then return h, obj.Name end
-    elseif obj:IsA("Model") then
-        local h = obj:FindFirstChild("Handle") or obj:FindFirstChildWhichIsA("BasePart")
-        if h and (string.find(n, "fruit", 1, true) or obj:GetAttribute("FruitName") ~= nil) then
-            return h, tostring(obj:GetAttribute("FruitName") or obj.Name)
+local function isInsideNPCOrShop(obj)
+    local cur = obj
+    while cur and cur ~= Workspace do
+        local n = string.lower(cur.Name)
+        if n == "npcs" or hasBlockedWord(n) then
+            return true
         end
-    elseif obj:IsA("BasePart") and obj.Parent and obj.Parent:IsA("Model") then
-        local pn = string.lower(obj.Parent.Name)
-        if string.find(pn, "fruit", 1, true) and not isBlocked(pn) then return obj, obj.Parent.Name end
+        if cur:IsA("Model") and cur:FindFirstChildOfClass("Humanoid") and not Players:GetPlayerFromCharacter(cur) then
+            return true
+        end
+        cur = cur.Parent
     end
+    return false
+end
+
+local function cleanFruitName(rawName)
+    local name = tostring(rawName or "")
+    name = name:gsub("%s*[Ff][Rr][Uu][Ii][Tt]%s*", " ")
+    name = name:gsub("^%s+", ""):gsub("%s+$", "")
+    return name
+end
+
+local function getSpawnedFruitEntry(obj)
+    if isInsideNPCOrShop(obj) then return nil end
+
+    -- تجاهل فواكه اللاعبين داخل Backpack أو Character
+    local cur = obj
+    while cur and cur ~= Workspace do
+        if cur:IsA("Backpack") or Players:GetPlayerFromCharacter(cur) then
+            return nil
+        end
+        cur = cur.Parent
+    end
+
+    if obj:IsA("Tool") then
+        local handle = obj:FindFirstChild("Handle")
+        if handle and handle:IsA("BasePart") and string.find(string.lower(obj.Name), "fruit", 1, true) then
+            local clean = cleanFruitName(obj.Name)
+            if clean ~= "" and not hasBlockedWord(clean) then
+                return obj, handle, clean
+            end
+        end
+    elseif obj:IsA("Model") then
+        local raw = tostring(obj:GetAttribute("FruitName") or obj.Name)
+        if string.find(string.lower(raw), "fruit", 1, true) or obj:GetAttribute("FruitName") ~= nil then
+            -- تأكد أنه مش NPC (لا يحتوي على Head/Humanoid)
+            if obj:FindFirstChildOfClass("Humanoid") then return nil end
+            local anchor = obj.PrimaryPart or obj:FindFirstChild("Handle") or obj:FindFirstChildWhichIsA("BasePart")
+            local clean = cleanFruitName(raw)
+            if anchor and clean ~= "" and not hasBlockedWord(clean) then
+                return obj, anchor, clean
+            end
+        end
+    end
+
     return nil
 end
 
 local function clearFruitESP()
     for _, obj in ipairs(Workspace:GetDescendants()) do
-        if obj.Name == "HamoFruitESP" then obj:Destroy() end
+        if obj.Name == "HamoFruitESP" then
+            obj:Destroy()
+        end
     end
 end
 
 local function updateFruitESP()
-    if not Settings.FruitESP then clearFruitESP() return end
-    local active = {}
+    if not Settings.FruitESP then
+        clearFruitESP()
+        return
+    end
+
+    local validContainers = {}
+
     for _, obj in ipairs(Workspace:GetDescendants()) do
-        local anchor, name = getRealFruitAnchor(obj)
-        if anchor and name then
-            active[anchor] = true
-            local bill = anchor:FindFirstChild("HamoFruitESP")
+        local container, anchor, cleanName = getSpawnedFruitEntry(obj)
+        if container and anchor and cleanName then
+            validContainers[container] = true
+
+            local bill = container:FindFirstChild("HamoFruitESP")
             if not bill then
                 bill = Instance.new("BillboardGui")
                 bill.Name = "HamoFruitESP"
                 bill.Adornee = anchor
-                bill.Size = UDim2.new(0, 220, 0, 40)
-                bill.StudsOffset = Vector3.new(0, 2.2, 0)
+                bill.Size = UDim2.new(0, 160, 0, 30)
+                bill.StudsOffset = Vector3.new(0, 2.3, 0)
                 bill.AlwaysOnTop = true
-                bill.Parent = anchor
+                bill.Parent = container
+
                 local lbl = Instance.new("TextLabel")
                 lbl.Name = "Label"
                 lbl.Size = UDim2.new(1, 0, 1, 0)
                 lbl.BackgroundTransparency = 1
                 lbl.TextColor3 = Color3.fromRGB(0, 255, 102)
                 lbl.TextStrokeTransparency = 0.2
-                lbl.TextSize = 13
+                lbl.TextSize = 15
                 lbl.Parent = bill
+            else
+                bill.Adornee = anchor
             end
+
             local lbl = bill:FindFirstChild("Label")
             if lbl then
                 lbl.Font = getFont()
-                lbl.Text = string.format(getText("FruitTag"), name, getDistance(anchor.Position))
+                lbl.Text = cleanName
             end
         end
     end
+
     for _, obj in ipairs(Workspace:GetDescendants()) do
-        if obj.Name == "HamoFruitESP" and not active[obj.Parent] then obj:Destroy() end
+        if obj.Name == "HamoFruitESP" and not validContainers[obj.Parent] then
+            obj:Destroy()
+        end
     end
 end
 
 task.spawn(function()
-    while task.wait(0.6) do
+    while task.wait(0.8) do
         if Settings.PlayerESP then updatePlayerESP() end
         if Settings.FruitESP then updateFruitESP() end
     end
