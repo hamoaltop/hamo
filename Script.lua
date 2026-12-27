@@ -8,6 +8,8 @@ local Lighting = game:GetService("Lighting")
 local LocalPlayer = Players.LocalPlayer
 local Camera = Workspace.CurrentCamera
 
+local SILENT_AIM_DEBUG = false
+
 local Settings = {
 	Lang = "EN",
 	SpeedEnabled = false,
@@ -67,7 +69,7 @@ if parentGui:FindFirstChild("HamoHubGui") then
 	parentGui.HamoHubGui:Destroy()
 end
 
--- ===== 1) منصة الماء (ثابتة تحت اللاعب فوق السطح) =====
+-- ===== 1) منصة الماء =====
 local WATER_SURFACE_Y = -1.8
 local WATER_THICKNESS = 12
 local WATER_SIZE = 60
@@ -97,7 +99,6 @@ RunService.Heartbeat:Connect(function()
 		return
 	end
 
-	-- فوق سطح الماء: منصة سميكة تحت اللاعب مباشرة (تمنع النزول تحت الماء)
 	if root.Position.Y > WATER_SURFACE_Y + 0.5 then
 		waterPart.CanCollide = true
 		waterPart.Position = Vector3.new(
@@ -106,13 +107,12 @@ RunService.Heartbeat:Connect(function()
 			root.Position.Z
 		)
 	else
-		-- تحت الماء/على السطح: عطّلها عشان يعوم ويطلع
 		waterPart.CanCollide = false
 		waterPart.Position = Vector3.new(0, -500, 0)
 	end
 end)
 
--- تتبع الإدخال (لمس / ماوس) للتصويب وقت الاستخدام فقط
+-- تتبع الإدخال (لمس / ماوس)
 local isAimingInput = false
 
 UserInputService.InputBegan:Connect(function(input, gp)
@@ -201,41 +201,52 @@ local function setLockIndicator(targetPart)
 	lockGui.Adornee = targetPart
 end
 
--- ===== السرعة + القفز + إيم الكاميرا + تصويب المهارات (silent) =====
+-- ===== السرعة + القفز + إيم الكاميرا + تصويب المهارات =====
+local lastTargetScan = 0
+local cachedAimPart = nil
+
 RunService.RenderStepped:Connect(function(dt)
 	local char = LocalPlayer.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	Camera = Workspace.CurrentCamera
 
 	if hum then
-		-- ما بنفرضش أي قيمة لما يكونوا مقفولين (عشان منلغيش سرعة اللعبة)
 		if Settings.SpeedEnabled then
 			hum.WalkSpeed = tonumber(Settings.SpeedValue) or 28
 		end
-
 		if Settings.JumpEnabled then
 			hum.UseJumpPower = true
 			hum.JumpPower = tonumber(Settings.JumpValue) or 65
 		end
-
 		if not hum.AutoRotate then
 			hum.AutoRotate = true
 		end
 	end
 
-	local targetHead, targetRoot = getClosestPlayerTarget()
-	local aimPart = targetHead or targetRoot
+	-- تحديث الهدف كل 0.1 ثانية (أخف على الأداء)
+	if os.clock() - lastTargetScan > 0.1 then
+		lastTargetScan = os.clock()
+		local head, root = getClosestPlayerTarget()
+		cachedAimPart = head or root
+	end
 
+	local aimPart = cachedAimPart
+	if aimPart and not aimPart.Parent then
+		cachedAimPart = nil
+		aimPart = nil
+	end
+
+	-- إيم الكاميرا (بيلف الكاميرا — اختياري)
 	if Settings.CameraAimbot and Camera and aimPart then
 		local alpha = 1 - math.exp(-0.35 * 8 * dt)
 		Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, aimPart.Position), alpha)
 	end
 
-	-- تصويب المهارات: بدون تدوير الكاميرا (silent aim بيتصرف في الريموت)
-	if Settings.SkillAimbot and aimPart and isOnScreen(aimPart.Position) then
+	-- تصويب المهارات: silent aim — من غير ماوس ولا شرط ظهور الهدف
+	if Settings.SkillAimbot and aimPart and aimPart.Parent then
 		setLockIndicator(aimPart)
 		local dist = (aimPart.Position - Camera.CFrame.Position).Magnitude
-		if isAimingInput and dist <= Settings.MaxAimDist then
+		if dist <= Settings.MaxAimDist then
 			currentAimTarget = aimPart
 		else
 			currentAimTarget = nil
@@ -264,7 +275,11 @@ if hookmetamethod then
 	oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
 		local method = getnamecallmethod()
 
-		if method == "FireServer" and Settings.SkillAimbot and isAimingInput
+		if SILENT_AIM_DEBUG and method == "FireServer" then
+			print("[FIRE]", self.Name, ...)
+		end
+
+		if method == "FireServer" and Settings.SkillAimbot
 			and currentAimTarget and currentAimTarget.Parent then
 			local cam = Workspace.CurrentCamera
 			if cam then
@@ -471,7 +486,6 @@ end
 
 local fruitTags = {}
 local fruitConns = {}
-local fruitScanQueued = false
 
 local function clearFruitESP()
 	for container, bill in pairs(fruitTags) do
@@ -510,13 +524,9 @@ local function attachFruitTag(container, anchor, cleanName)
 	end
 end
 
-local function scanFruitsOnce()
-	fruitScanQueued = false
-	if not Settings.FruitESP then
-		clearFruitESP()
-		return
-	end
-
+-- مسح أولي مرة واحدة فقط عند التفعيل
+local function initialFruitScan()
+	if not Settings.FruitESP then return end
 	local alive = {}
 	for _, obj in ipairs(Workspace:GetDescendants()) do
 		if obj:IsA("Tool") or obj:IsA("Model") then
@@ -527,19 +537,12 @@ local function scanFruitsOnce()
 			end
 		end
 	end
-
 	for container, bill in pairs(fruitTags) do
 		if not alive[container] then
 			if bill and bill.Parent then bill:Destroy() end
 			fruitTags[container] = nil
 		end
 	end
-end
-
-local function queueFruitScan()
-	if not Settings.FruitESP or fruitScanQueued then return end
-	fruitScanQueued = true
-	task.delay(0.5, scanFruitsOnce)
 end
 
 local function setFruitESP(enabled)
@@ -556,7 +559,13 @@ local function setFruitESP(enabled)
 
 	table.insert(fruitConns, Workspace.DescendantAdded:Connect(function(obj)
 		if obj:IsA("Tool") or obj:IsA("Model") then
-			queueFruitScan()
+			task.defer(function()
+				if not Settings.FruitESP then return end
+				local container, anchor, cleanName = getSpawnedFruitEntry(obj)
+				if container and anchor and cleanName then
+					attachFruitTag(container, anchor, cleanName)
+				end
+			end)
 		end
 	end))
 
@@ -568,7 +577,7 @@ local function setFruitESP(enabled)
 		end
 	end))
 
-	task.spawn(scanFruitsOnce)
+	task.spawn(initialFruitScan)
 end
 
 task.spawn(function()
@@ -851,7 +860,6 @@ antiLagBtn.MouseButton1Click:Connect(function()
 	paintAntiLag()
 end)
 
--- استرجاع القيم الأصلية مرة واحدة عند إطفاء التوجل
 local function restoreSpeed()
 	local char = LocalPlayer.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -894,7 +902,6 @@ local function applyLanguage()
 	paintAntiLag()
 	for _, fn in ipairs(refreshUIList) do fn() end
 	if Settings.PlayerESP then updatePlayerESP() end
-	if Settings.FruitESP then queueFruitScan() end
 end
 
 LangBtn.MouseButton1Click:Connect(function()
