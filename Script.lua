@@ -1,6 +1,7 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 local Lighting = game:GetService("Lighting")
 
@@ -18,6 +19,8 @@ local Settings = {
 	FruitESP = false,
 	CameraAimbot = false,
 	SkillAimbot = false,
+	AimSmoothness = 0.55,
+	MaxAimDist = 250,
 	AntiLagUsed = false
 }
 
@@ -98,6 +101,24 @@ RunService.Heartbeat:Connect(function()
 	end
 end)
 
+-- تتبع الإدخال (لمس / ماوس) للتصويب وقت الاستخدام فقط
+local isAimingInput = false
+
+UserInputService.InputBegan:Connect(function(input, gp)
+	if gp then return end
+	if input.UserInputType == Enum.UserInputType.MouseButton1
+		or input.UserInputType == Enum.UserInputType.Touch then
+		isAimingInput = true
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1
+		or input.UserInputType == Enum.UserInputType.Touch then
+		isAimingInput = false
+	end
+end)
+
 -- أقرب لاعب حيّ (تبديل تلقائي عند الموت أو تغير الأقرب)
 local function getClosestPlayerTarget()
 	local char = LocalPlayer.Character
@@ -130,7 +151,7 @@ local function isOnScreen(worldPos)
 	return onScreen and screenPos.Z > 0
 end
 
--- مؤشر قفل المهارات (بدون سحب الكاميرا)
+-- مؤشر قفل المهارات
 local lockGui = nil
 
 local function setLockIndicator(targetPart)
@@ -167,7 +188,7 @@ local function setLockIndicator(targetPart)
 	lockGui.Adornee = targetPart
 end
 
--- السرعة + القفز + إيم الكاميرا (مستقل) + مؤشر المهارات التلقائي
+-- السرعة + القفز + إيم الكاميرا (مستقل) + تصويب المهارات الاحترافي
 RunService.RenderStepped:Connect(function()
 	local char = LocalPlayer.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -195,6 +216,13 @@ RunService.RenderStepped:Connect(function()
 
 	if Settings.SkillAimbot and aimPart and isOnScreen(aimPart.Position) then
 		setLockIndicator(aimPart)
+		if isAimingInput and Camera then
+			local dist = (aimPart.Position - Camera.CFrame.Position).Magnitude
+			if dist <= Settings.MaxAimDist then
+				local targetCF = CFrame.new(Camera.CFrame.Position, aimPart.Position)
+				Camera.CFrame = Camera.CFrame:Lerp(targetCF, Settings.AimSmoothness)
+			end
+		end
 	else
 		setLockIndicator(nil)
 	end
@@ -573,7 +601,7 @@ ScrollList.Position = UDim2.new(0, 8, 0, 54)
 ScrollList.BackgroundTransparency = 1
 ScrollList.ScrollBarThickness = 4
 ScrollList.ScrollBarImageColor3 = Color3.fromRGB(0, 255, 102)
-ScrollList.CanvasSize = UDim2.new(0, 0, 0, 420)
+ScrollList.CanvasSize = UDim2.new(0, 0, 0, 440)
 ScrollList.Parent = MainFrame
 
 local Layout = Instance.new("UIListLayout")
@@ -746,13 +774,13 @@ antiLagBtn.MouseButton1Click:Connect(function()
 	paintAntiLag()
 end)
 
-createToggleRow("WaterWalk", nil, Settings.WaterWalk, false, function(v) Settings.WaterWalk = v end)
 createToggleRow("Speed", Settings.SpeedValue, Settings.SpeedEnabled, true, function(v) Settings.SpeedEnabled = v end, function(n) Settings.SpeedValue = n end)
 createToggleRow("Jump", Settings.JumpValue, Settings.JumpEnabled, true, function(v) Settings.JumpEnabled = v end, function(n) Settings.JumpValue = n end)
 createToggleRow("PlayerESP", nil, Settings.PlayerESP, false, function(v) Settings.PlayerESP = v; updatePlayerESP() end)
 createToggleRow("FruitESP", nil, Settings.FruitESP, false, function(v) setFruitESP(v) end)
 createToggleRow("CamAim", nil, Settings.CameraAimbot, false, function(v) Settings.CameraAimbot = v end)
 createToggleRow("SkillAim", nil, Settings.SkillAimbot, false, function(v) Settings.SkillAimbot = v end)
+createToggleRow("WaterWalk", nil, Settings.WaterWalk, false, function(v) Settings.WaterWalk = v end)
 
 local function applyLanguage()
 	Title.Font = getFont()
