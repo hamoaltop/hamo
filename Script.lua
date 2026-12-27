@@ -248,9 +248,10 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 end)
 
--- ===== SILENT AIM: اعتراض الإطلاق (args أو توجيه الشخصية) =====
+-- ===== SILENT AIM =====
 local hookOK = false
 local fireLog = {}
+local aimMods = 0
 
 local function pushLog(s)
 	table.insert(fireLog, 1, s)
@@ -265,10 +266,18 @@ do
 		return char and char:FindFirstChild("HumanoidRootPart")
 	end
 
-	local function skillRemote(self)
+	local function isNoise(self)
+		local n = self.Name
+		return string.find(n, "Analytics", 1, true)
+			or string.find(n, "HumanoidActivity", 1, true)
+			or string.find(n, "Ping", 1, true)
+	end
+
+	local function isSkillRemote(self)
 		if not self:IsA("RemoteEvent") then return false end
 		local n = self.Name
-		return string.find(n, "Comm", 1, true)
+		return n == "RemoteEvent"
+			or string.find(n, "Comm", 1, true)
 			or string.find(n, "Skill", 1, true)
 			or string.find(n, "Cast", 1, true)
 			or string.find(n, "Attack", 1, true)
@@ -290,58 +299,73 @@ do
 		oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
 			local method = getnamecallmethod()
 
-			if method == "FireServer" and Settings.SkillAimbot
-				and currentAimTarget and currentAimTarget.Parent then
-
+			if method == "FireServer" and not isNoise(self) then
 				local args = { ... }
-				local targetPos = currentAimTarget.Position
+				local targetPos = nil
+				if currentAimTarget and currentAimTarget.Parent then
+					targetPos = currentAimTarget.Position
+				end
 
-				if SILENT_AIM_DEBUG then
+				if SILENT_AIM_DEBUG and Settings.SkillAimbot then
 					local types = {}
-					for i = 1, #args do types[i] = typeof(args[i]) end
+					for i = 1, #args do
+						local t = typeof(args[i])
+						if t == "Vector3" then
+							t = string.format("V3(%.2f)", args[i].Magnitude)
+						end
+						types[i] = t
+					end
 					pushLog("FIRE:" .. tostring(self.Name) .. " [" .. table.concat(types, ",") .. "]")
 				end
 
-				local cam = Workspace.CurrentCamera
-				local changed = false
-				if cam then
-					local dir = (targetPos - cam.CFrame.Position).Unit
-					for i = 1, #args do
-						local v = args[i]
-						local t = typeof(v)
-						if t == "CFrame" then
-							args[i] = CFrame.new(v.Position, targetPos)
-							changed = true
-						elseif t == "Vector3" then
-							local m = v.Magnitude
-							if m > 0.9 and m < 1.1 then
-								args[i] = dir
+				if Settings.SkillAimbot and targetPos then
+					local cam = Workspace.CurrentCamera
+					local changed = false
+					local isSkill = isSkillRemote(self)
+
+					if cam then
+						local dir = (targetPos - cam.CFrame.Position).Unit
+						for i = 1, #args do
+							local v = args[i]
+							local t = typeof(v)
+							if t == "CFrame" then
+								args[i] = CFrame.new(v.Position, targetPos)
 								changed = true
+							elseif t == "Vector3" then
+								local m = v.Magnitude
+								if m > 0.5 and m < 1.5 then
+									args[i] = dir
+									changed = true
+								elseif isSkill and m >= 2 then
+									args[i] = targetPos
+									changed = true
+								end
 							end
 						end
 					end
-				end
 
-				if changed then
-					if SILENT_AIM_DEBUG then
-						pushLog("-> modified args OK")
-					end
-					return oldNamecall(self, table.unpack(args))
-				end
-
-				if skillRemote(self) then
-					local root = getRoot()
-					if root then
-						local oldCF = faceTarget(root, targetPos)
+					if changed then
+						aimMods = aimMods + 1
 						if SILENT_AIM_DEBUG then
-							pushLog("-> root-face fallback")
+							pushLog("-> modified #" .. aimMods .. " (" .. self.Name .. ")")
 						end
-						local res = oldNamecall(self, ...)
-						task.defer(function()
-							local r = getRoot()
-							if r then r.CFrame = oldCF end
-						end)
-						return res
+						return oldNamecall(self, table.unpack(args))
+					end
+
+					if isSkill then
+						local root = getRoot()
+						if root then
+							local oldCF = faceTarget(root, targetPos)
+							if SILENT_AIM_DEBUG then
+								pushLog("-> root-face fallback")
+							end
+							local res = oldNamecall(self, ...)
+							task.defer(function()
+								local r = getRoot()
+								if r then r.CFrame = oldCF end
+							end)
+							return res
+						end
 					end
 				end
 			end
@@ -351,7 +375,7 @@ do
 	end
 
 	if not hookOK then
-		warn("[HAMO] hookmetamethod غير متاح في الـ executor — الـ silent aim مش هيعمل حاجة.")
+		warn("[HAMO] hookmetamethod غير متاح في الـ executor.")
 	end
 end
 
@@ -728,7 +752,7 @@ local Layout = Instance.new("UIListLayout")
 Layout.Padding = UDim.new(0, 8)
 Layout.Parent = ScrollList
 
--- ===== لوحة التشخيص على الشاشة =====
+-- ===== لوحة التشخيص =====
 local DebugLabel = Instance.new("TextLabel")
 DebugLabel.Name = "HamoDebug"
 DebugLabel.Size = UDim2.new(0, 320, 0, 130)
@@ -755,14 +779,18 @@ task.spawn(function()
 
 		local tgt = "none"
 		if currentAimTarget and currentAimTarget.Parent then
-			tgt = currentAimTarget.Parent.Name
 			local dist = (currentAimTarget.Position - Workspace.CurrentCamera.CFrame.Position).Magnitude
-			tgt = string.format("%s (%dm)", tgt, math.floor(dist))
+			tgt = string.format("%s (%dm)", currentAimTarget.Parent.Name, math.floor(dist))
 		end
 
+		local char = LocalPlayer.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local hp = hum and math.floor(hum.Health) or 0
+
 		local lines = {
-			"hookmetamethod: " .. (hookOK and "OK" or "MISSING"),
-			"SkillAimbot: " .. (Settings.SkillAimbot and "ON" or "OFF"),
+			"hook: " .. (hookOK and "OK" or "MISSING"),
+			"aim: " .. (Settings.SkillAimbot and "ON" or "OFF") .. " | mods: " .. aimMods,
+			"hp: " .. hp,
 			"target: " .. tgt,
 			"--- fire log ---"
 		}
