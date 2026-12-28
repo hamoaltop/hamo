@@ -14,14 +14,16 @@ pcall(function()
 	vim = game:GetService("VirtualInputManager")
 end)
 
-local MAX_BOAT_SPEED = 300
+local MAX_BOAT_SPEED = 500
+local SPEED_PRESETS = { 100, 300, 500 }
+local JUMP_PRESETS = { 100, 300, 500 }
 
 local Settings = {
 	Lang = "EN",
 	SpeedEnabled = false,
-	SpeedValue = 28,
+	SpeedValue = 100,
 	JumpEnabled = false,
-	JumpValue = 65,
+	JumpValue = 100,
 	WaterWalk = true,
 	PlayerESP = false,
 	FruitESP = false,
@@ -41,7 +43,7 @@ local Settings = {
 	AttackRange = 75,
 	MaxTargets = 12,
 
-	-- The Sea (من ZEZ)
+	-- The Sea (من ZEZ - حد أقصى 500)
 	BoatSpeedEnabled = false,
 	BoatSpeed = 120
 }
@@ -246,11 +248,11 @@ RunService.RenderStepped:Connect(function(dt)
 
 	if hum then
 		if Settings.SpeedEnabled then
-			hum.WalkSpeed = tonumber(Settings.SpeedValue) or 28
+			hum.WalkSpeed = tonumber(Settings.SpeedValue) or 100
 		end
 		if Settings.JumpEnabled then
 			hum.UseJumpPower = true
-			hum.JumpPower = tonumber(Settings.JumpValue) or 65
+			hum.JumpPower = tonumber(Settings.JumpValue) or 100
 		end
 	end
 
@@ -384,7 +386,8 @@ local function updateBoat(character)
 			local dir = Vector3.new(look.X, 0, look.Z)
 			if dir.Magnitude > 0.001 then
 				dir = dir.Unit * thr
-				seat.AssemblyLinearVelocity = Vector3.new(dir.X * cap, seat.AssemblyLinearVelocity.Y, dir.Z * cap)
+				local targetVel = Vector3.new(dir.X * cap, seat.AssemblyLinearVelocity.Y, dir.Z * cap)
+				seat.AssemblyLinearVelocity = seat.AssemblyLinearVelocity:Lerp(targetVel, 0.35)
 			end
 		end
 	end
@@ -714,8 +717,8 @@ ts.Thickness = 1.5
 ts.Parent = ToggleSquare
 
 local MainFrame = Instance.new("Frame")
-MainFrame.Size = UDim2.new(0, 344, 0, 384)
-MainFrame.Position = UDim2.new(0, 78, 0.20, 0)
+MainFrame.Size = UDim2.new(0, 344, 0, 412)
+MainFrame.Position = UDim2.new(0, 78, 0.18, 0)
 MainFrame.BackgroundColor3 = Color3.fromRGB(8, 11, 9)
 MainFrame.BorderSizePixel = 0
 MainFrame.ClipsDescendants = true
@@ -777,7 +780,7 @@ ls.Color = Color3.fromRGB(0, 229, 255)
 ls.Thickness = 1.2
 ls.Parent = LangBtn
 
--- شريط التبويبات (نفس طابع الواجهة)
+-- شريط التبويبات
 local TabBar = Instance.new("Frame")
 TabBar.Size = UDim2.new(1, -16, 0, 30)
 TabBar.Position = UDim2.new(0, 8, 0, 52)
@@ -1050,7 +1053,59 @@ local function createToggleRow(parent, key, defaultVal, initialState, hasInput, 
 
 	paint()
 	table.insert(refreshUIList, paint)
-	return paint
+	return paint, box
+end
+
+local function createPresetRow(parent, presets, getter, onSelect)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -4, 0, 30)
+	row.BackgroundTransparency = 1
+	row.Parent = parent
+
+	local buttons = {}
+	local count = #presets
+	local gap = 6
+	local totalGap = gap * (count - 1)
+
+	for i, val in ipairs(presets) do
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.new(1 / count, -totalGap / count, 1, 0)
+		b.Position = UDim2.new((i - 1) / count, (i - 1) * (gap / count), 0, 0)
+		b.BackgroundColor3 = Color3.fromRGB(12, 16, 13)
+		b.TextColor3 = Color3.fromRGB(185, 220, 200)
+		b.Font = Enum.Font.Code
+		b.TextSize = 12
+		b.Text = tostring(val)
+		b.Parent = row
+		Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
+
+		local st = Instance.new("UIStroke")
+		st.Color = Color3.fromRGB(0, 229, 255)
+		st.Thickness = 1
+		st.Transparency = 0.65
+		st.Parent = b
+
+		table.insert(buttons, { btn = b, stroke = st, value = val })
+
+		b.MouseButton1Click:Connect(function()
+			onSelect(val)
+		end)
+	end
+
+	local function paintPresets()
+		local cur = getter()
+		for _, item in ipairs(buttons) do
+			local active = (cur == item.value)
+			item.btn.BackgroundColor3 = active and Color3.fromRGB(15, 35, 26) or Color3.fromRGB(12, 16, 13)
+			item.btn.TextColor3 = active and Color3.fromRGB(0, 255, 102) or Color3.fromRGB(185, 220, 200)
+			item.stroke.Color = active and Color3.fromRGB(0, 255, 102) or Color3.fromRGB(0, 229, 255)
+			item.stroke.Transparency = active and 0.2 or 0.65
+		end
+	end
+
+	paintPresets()
+	table.insert(refreshUIList, paintPresets)
+	return paintPresets
 end
 
 local function makeStepper(parent, labelText, onMinus, onPlus)
@@ -1132,19 +1187,39 @@ local function restoreJump()
 	end
 end
 
-createToggleRow(mainPage, "Speed", Settings.SpeedValue, Settings.SpeedEnabled, true,
+local paintSpeedRow, speedBox = createToggleRow(mainPage, "Speed", Settings.SpeedValue, Settings.SpeedEnabled, true,
 	function(v)
 		Settings.SpeedEnabled = v
 		if not v then restoreSpeed() end
 	end,
 	function(n) Settings.SpeedValue = n end)
 
-createToggleRow(mainPage, "Jump", Settings.JumpValue, Settings.JumpEnabled, true,
+local paintSpeedPresets = createPresetRow(mainPage, SPEED_PRESETS,
+	function() return Settings.SpeedValue end,
+	function(val)
+		Settings.SpeedValue = val
+		Settings.SpeedEnabled = true
+		if speedBox then speedBox.Text = tostring(val) end
+		paintSpeedRow()
+		paintSpeedPresets()
+	end)
+
+local paintJumpRow, jumpBox = createToggleRow(mainPage, "Jump", Settings.JumpValue, Settings.JumpEnabled, true,
 	function(v)
 		Settings.JumpEnabled = v
 		if not v then restoreJump() end
 	end,
 	function(n) Settings.JumpValue = n end)
+
+local paintJumpPresets = createPresetRow(mainPage, JUMP_PRESETS,
+	function() return Settings.JumpValue end,
+	function(val)
+		Settings.JumpValue = val
+		Settings.JumpEnabled = true
+		if jumpBox then jumpBox.Text = tostring(val) end
+		paintJumpRow()
+		paintJumpPresets()
+	end)
 
 createToggleRow(mainPage, "PlayerESP", nil, Settings.PlayerESP, false, function(v) Settings.PlayerESP = v; updatePlayerESP() end)
 createToggleRow(mainPage, "FruitESP", nil, Settings.FruitESP, false, function(v) setFruitESP(v) end)
@@ -1188,7 +1263,7 @@ rangeLbl = makeStepper(attackPage, string.format("Range: %d", Settings.AttackRan
 		rangeLbl.Text = string.format("Range: %d", Settings.AttackRange)
 	end)
 
--- ===== صفحة THE SEA (سلايدر سرعة القارب 0 - 300 + WaterWalk) =====
+-- ===== صفحة THE SEA (سلايدر + إدخال يدوي لحد 500 + WaterWalk) =====
 local meterCard = Instance.new("Frame")
 meterCard.Size = UDim2.new(1, -4, 0, 74)
 meterCard.BackgroundColor3 = Color3.fromRGB(13, 17, 14)
@@ -1202,7 +1277,7 @@ mStroke.Transparency = 0.5
 mStroke.Parent = meterCard
 
 local speedMeterLabel = Instance.new("TextLabel")
-speedMeterLabel.Size = UDim2.new(1, -16, 0, 22)
+speedMeterLabel.Size = UDim2.new(1, -82, 0, 22)
 speedMeterLabel.Position = UDim2.new(0, 8, 0, 6)
 speedMeterLabel.BackgroundTransparency = 1
 speedMeterLabel.Text = string.format("Boat Speed: %d / %d", Settings.BoatSpeed, MAX_BOAT_SPEED)
@@ -1211,6 +1286,18 @@ speedMeterLabel.Font = Enum.Font.Code
 speedMeterLabel.TextSize = 12
 speedMeterLabel.TextXAlignment = Enum.TextXAlignment.Left
 speedMeterLabel.Parent = meterCard
+
+local boatSpeedInput = Instance.new("TextBox")
+boatSpeedInput.Size = UDim2.new(0, 64, 0, 22)
+boatSpeedInput.Position = UDim2.new(1, -72, 0, 6)
+boatSpeedInput.BackgroundColor3 = Color3.fromRGB(10, 14, 11)
+boatSpeedInput.TextColor3 = Color3.fromRGB(0, 229, 255)
+boatSpeedInput.Font = Enum.Font.Code
+boatSpeedInput.TextSize = 12
+boatSpeedInput.Text = tostring(Settings.BoatSpeed)
+boatSpeedInput.ClearTextOnFocus = false
+boatSpeedInput.Parent = meterCard
+Instance.new("UICorner", boatSpeedInput).CornerRadius = UDim.new(0, 6)
 
 local sliderHitbox = Instance.new("TextButton")
 sliderHitbox.Size = UDim2.new(1, -16, 0, 30)
@@ -1241,14 +1328,29 @@ sliderKnob.BackgroundColor3 = Color3.fromRGB(0, 229, 255)
 sliderKnob.Parent = meterBg
 Instance.new("UICorner", sliderKnob).CornerRadius = UDim.new(0, 5)
 
-local function setBoatSpeedFromRatio(ratio)
-	local r = math.clamp(ratio, 0, 1)
-	Settings.BoatSpeed = math.floor(r * MAX_BOAT_SPEED + 0.5)
-	local fr = Settings.BoatSpeed / MAX_BOAT_SPEED
+local function setBoatSpeedValue(val)
+	local clamped = math.clamp(math.floor(val + 0.5), 0, MAX_BOAT_SPEED)
+	Settings.BoatSpeed = clamped
+	local fr = clamped / MAX_BOAT_SPEED
 	meterFill.Size = UDim2.new(fr, 0, 1, 0)
 	sliderKnob.Position = UDim2.new(fr, 0, 0.5, 0)
-	speedMeterLabel.Text = string.format("Boat Speed: %d / %d", Settings.BoatSpeed, MAX_BOAT_SPEED)
+	speedMeterLabel.Text = string.format("Boat Speed: %d / %d", clamped, MAX_BOAT_SPEED)
+	boatSpeedInput.Text = tostring(clamped)
 end
+
+local function setBoatSpeedFromRatio(ratio)
+	local r = math.clamp(ratio, 0, 1)
+	setBoatSpeedValue(r * MAX_BOAT_SPEED)
+end
+
+boatSpeedInput.FocusLost:Connect(function()
+	local num = tonumber(boatSpeedInput.Text)
+	if num then
+		setBoatSpeedValue(num)
+	else
+		boatSpeedInput.Text = tostring(Settings.BoatSpeed)
+	end
+end)
 
 local slidingSpeed = false
 local function updateSliderFromX(posX)
