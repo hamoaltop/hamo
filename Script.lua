@@ -37,7 +37,7 @@ local Settings = {
 	AutoProximity = true,
 	MultiTarget = true,
 	AutoFace = false,
-	AttackDelay = 0.05,
+	AttackDelay = 0.06,
 	AttackRange = 75,
 	MaxTargets = 12,
 	BoatSpeedEnabled = false,
@@ -87,7 +87,7 @@ local function makeDraggable(obj, onClick)
 		end
 	end)
 	obj.InputChanged:Connect(function(inp)
-		if dragging and inp == inputRef and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+		if dragging and inp == inputRef and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType.Touch) then
 			local d = Vector2.new(inp.Position.X, inp.Position.Y) - dragStart
 			if d.Magnitude > 6 then moved = true end
 			obj.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
@@ -219,7 +219,14 @@ if hookmetamethod and getnamecallmethod then
 	end)
 end
 
--- Fast Attack محكم (الفواكه والأساليب صامتة بالكامل + دعم حقيقي للمسدس)
+-- Fast Attack
+local FRUIT_NAMES = {
+	rocket=1,spin=1,chop=1,spring=1,bomb=1,smoke=1,spike=1,flame=1,falcon=1,ice=1,sand=1,dark=1,
+	diamond=1,light=1,rubber=1,barrier=1,ghost=1,magma=1,quake=1,buddha=1,love=1,spider=1,sound=1,
+	phoenix=1,portal=1,rumble=1,pain=1,blizzard=1,gravity=1,mammoth=1,trex=1,dough=1,shadow=1,
+	venom=1,control=1,gas=1,spirit=1,leopard=1,kitsune=1,yeti=1,dragon=1
+}
+
 local function isGunTool(tool)
 	if not tool or not tool:IsA("Tool") then return false end
 	local n = string.lower(tool.Name or "")
@@ -232,6 +239,16 @@ local function isGunTool(tool)
 		or string.find(n, "kabucha", 1, true)
 		or string.find(n, "bazaar", 1, true)
 		or tool:FindFirstChild("RemoteFunction") ~= nil
+end
+
+local function isFruitTool(tool)
+	if not tool or not tool:IsA("Tool") or isGunTool(tool) then return false end
+	local n = string.lower(tool.Name or "")
+	if string.find(n, "fruit", 1, true) or tool:GetAttribute("FruitName") ~= nil or tool:GetAttribute("IsFruit") == true then
+		return true
+	end
+	local clean = n:gsub("[%s%-]", "")
+	return FRUIT_NAMES[clean] ~= nil
 end
 
 local function getTargets(origin)
@@ -285,17 +302,6 @@ local function doAttack(targets, tool)
 		root.CFrame = CFrame.lookAt(root.Position, Vector3.new(focus.part.Position.X, root.Position.Y, focus.part.Position.Z))
 	end
 
-	-- المسار المتخصص للمسدس والأسلحة بعيدة المدى
-	if isGunTool(tool) then
-		local targetPos = (focus and focus.part and focus.part.Position)
-			or (Camera and (Camera.CFrame.Position + Camera.CFrame.LookVector * 100))
-			or (root.Position + root.CFrame.LookVector * 100)
-		pcall(function() fireRemotes(tool, targetPos) end)
-		pcall(function() tool:Activate() end)
-		return
-	end
-
-	-- المسار العام (الفواكه، الأساليب، السيوف) - صامت تماماً بدون إظهار هزات أو كليكات M1
 	local net = ReplicatedStorage:FindFirstChild("Modules")
 	net = net and net:FindFirstChild("Net")
 	if net and #targets > 0 then
@@ -310,6 +316,21 @@ local function doAttack(targets, tool)
 			elseif focus then
 				pcall(function() regHit:FireServer(focus.part, { { focus.model, focus.part } }) end)
 			end
+		end
+	end
+
+	if tool then
+		if isFruitTool(tool) then
+			-- الفاكهة تدمج عبر RegisterAttack/RegisterHit فقط بدون تفعيل ضربات M1 في الهوا
+			return
+		elseif isGunTool(tool) then
+			local targetPos = (focus and focus.part and focus.part.Position)
+				or (Camera and (Camera.CFrame.Position + Camera.CFrame.LookVector * 100))
+				or (root.Position + root.CFrame.LookVector * 100)
+			pcall(function() fireRemotes(tool, targetPos) end)
+			pcall(function() tool:Activate() end)
+		else
+			pcall(function() tool:Activate() end)
 		end
 	end
 end
@@ -584,9 +605,9 @@ BootPct.TextSize = 11
 BootPct.ZIndex = 101
 BootPct.Parent = Boot
 
--- زر فتح صغير وعليه اسم حمو👻 واضح
+-- زر فتح صغير وعليه اسم حمو👻 كبير وواضح
 local ToggleBtn = Instance.new("ImageButton")
-ToggleBtn.Size = UDim2.new(0, 66, 0, 66)
+ToggleBtn.Size = UDim2.new(0, 74, 0, 74)
 ToggleBtn.Position = UDim2.new(0, 12, 0.35, 0)
 ToggleBtn.BackgroundColor3 = PAL.Bg
 ToggleBtn.Image = ICON_ASSET_ID
@@ -596,16 +617,20 @@ ToggleBtn.Parent = ScreenGui
 stroke(ToggleBtn, PAL.Green, 1.8, 8)
 
 local ToggleTag = Instance.new("TextLabel")
-ToggleTag.Size = UDim2.new(1, -4, 0, 18)
-ToggleTag.Position = UDim2.new(0, 2, 1, -20)
+ToggleTag.Size = UDim2.new(1, -4, 0, 28)
+ToggleTag.Position = UDim2.new(0, 2, 1, -30)
 ToggleTag.BackgroundColor3 = PAL.Bg
-ToggleTag.BackgroundTransparency = 0.1
+ToggleTag.BackgroundTransparency = 0.15
 ToggleTag.Text = "حمو👻"
 ToggleTag.TextColor3 = PAL.Green
 ToggleTag.Font = Enum.Font.GothamBold
-ToggleTag.TextSize = 11
+ToggleTag.TextScaled = true
 ToggleTag.Parent = ToggleBtn
-Instance.new("UICorner", ToggleTag).CornerRadius = UDim.new(0, 4)
+local toggleConstraint = Instance.new("UITextSizeConstraint")
+toggleConstraint.MaxTextSize = 20
+toggleConstraint.MinTextSize = 12
+toggleConstraint.Parent = ToggleTag
+Instance.new("UICorner", ToggleTag).CornerRadius = UDim.new(0, 5)
 
 -- القائمة الرئيسية الصغيرة في وسط الشاشة
 local Main = Instance.new("Frame")
