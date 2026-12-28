@@ -190,7 +190,6 @@ local function makeDraggable(obj, onClick)
    local d = Vector2.new(inp.Position.X, inp.Position.Y) - dragStart
    if d.Magnitude > 6 then moved = true end
    obj.Position = UDim2.new(startPos.X.Scale, startPos.Offset + d.X, startPos.Y.Scale, startPos.Offset + d.Y)
-   obj.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
   end
  end)
 end
@@ -401,27 +400,10 @@ if hookmetamethod and getnamecallmethod and not (getgenv and getgenv().HamoHooke
  end)
 end
 
--- 6) فاست أتاك (فواكه منفصلة تمامًا عن الأسلحة)
-
-local FRUIT_NAMES = {
- rocket=1,spin=1,chop=1,spring=1,bomb=1,smoke=1,spike=1,flame=1,falcon=1,ice=1,sand=1,dark=1,
- diamond=1,light=1,rubber=1,barrier=1,ghost=1,magma=1,quake=1,buddha=1,love=1,spider=1,sound=1,
- phoenix=1,portal=1,rumble=1,pain=1,blizzard=1,gravity=1,mammoth=1,trex=1,dough=1,shadow=1,
- venom=1,control=1,gas=1,spirit=1,leopard=1,kitsune=1,yeti=1,dragon=1
-}
-
-local function isFruitTool(tool)
- if not tool or not tool:IsA("Tool") then return false end
- if tool:GetAttribute("FruitName") ~= nil or tool:GetAttribute("IsFruit") == true then return true end
- local n = string.lower(tool.Name or "")
- if string.find(n, "fruit", 1, true) then return true end
- local clean = n:gsub("[%s%-_]", "")
- return FRUIT_NAMES[clean] ~= nil
-end
+-- 6) فاست أتاك (بدون استثناء فواكه)
 
 local function isGunTool(tool)
  if not tool or not tool:IsA("Tool") then return false end
- if isFruitTool(tool) then return false end
  local n = string.lower(tool.Name or "")
  return string.find(n, "gun", 1, true)
   or string.find(n, "rifle", 1, true)
@@ -470,7 +452,7 @@ end
 
 local lastAtk, atkIdx = 0, 0
 local function doAttack(targets, tool)
- if not tool or isFruitTool(tool) then return end
+ if not tool or not tool:IsA("Tool") then return end
  local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
  if not root then return end
 
@@ -576,7 +558,7 @@ bind(RunService.Heartbeat, function()
  if not char or not root or not hum or hum.Health <= 0 then return end
  pcall(updateBoat, char)
  local tool = char:FindFirstChildOfClass("Tool")
- if not tool or isFruitTool(tool) then return end
+ if not tool then return end
  local targets = getTargets(root.Position)
  local shouldFire = (Settings.FastAttack or (Settings.AutoProximity and #targets > 0))
   and (isGunTool(tool) or #targets > 0)
@@ -910,7 +892,8 @@ QuickAim.Size = UDim2.new(0, 84, 0, 44)
 QuickAim.Position = UDim2.new(0.83, 0, 0.38, 0)
 QuickAim.BackgroundColor3 = PAL.Bg
 QuickAim.Text = ""
-QuickAim.Visible, QuickAim.ZIndex = false, 30
+QuickAim.Active = true
+QuickAim.Visible, QuickAim.ZIndex = true, 30
 QuickAim.Parent = ScreenGui
 local qStroke = stroke(QuickAim, PAL.Green, 1.4, 6)
 
@@ -924,7 +907,7 @@ qLbl.Parent = QuickAim
 
 local function refreshQuick()
  local on = Settings.AimbotEnabled
- QuickAim.Visible = on
+ QuickAim.Visible = true
  qLbl.Text = T("QuickAimTitle") .. "\n" .. (on and "[ON]" or "[OFF]")
  qLbl.TextColor3 = on and PAL.Green or PAL.Red
  QuickAim.BackgroundColor3 = on and PAL.Act or Color3.fromRGB(24, 9, 13)
@@ -933,6 +916,7 @@ end
 
 makeDraggable(QuickAim, function()
  Settings.AimbotEnabled = not Settings.AimbotEnabled
+ if not Settings.AimbotEnabled then currentTargetPart = nil end
  refreshQuick()
  for _, f in ipairs(refreshList) do f() end
 end)
