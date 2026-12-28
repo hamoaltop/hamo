@@ -139,9 +139,11 @@ local function makeDraggable(guiObject, onClick)
 			startPos = guiObject.Position
 			dragInput = input
 
-			input.Changed:Connect(function()
+			local endConn
+			endConn = input.Changed:Connect(function()
 				if input.UserInputState == Enum.UserInputState.End then
 					dragging = false
+					if endConn then endConn:Disconnect() end
 					if not moved and onClick then
 						onClick()
 					end
@@ -341,6 +343,22 @@ end
 local lastAttack = 0
 local targetIndex = 0
 
+local function isFruitTool(tool)
+	if not tool or not tool:IsA("Tool") then return false end
+	local nameLower = string.lower(tool.Name or "")
+	if string.find(nameLower, "fruit", 1, true) then
+		return true
+	end
+	if tool:GetAttribute("FruitName") ~= nil or tool:GetAttribute("IsFruit") == true then
+		return true
+	end
+	local tipLower = string.lower(tool.ToolTip or "")
+	if string.find(tipLower, "fruit", 1, true) or string.find(tipLower, "devil fruit", 1, true) then
+		return true
+	end
+	return false
+end
+
 local function getTargets(origin)
 	local out = {}
 	local enemies = Workspace:FindFirstChild("Enemies")
@@ -365,6 +383,7 @@ local function getTargets(origin)
 end
 
 local function clickTool(tool)
+	if isFruitTool(tool) then return end -- لا يظهر/ينفّذ M1 مع الفاكهة
 	if not UserInputService.TouchEnabled then
 		if type(mouse1click) == "function" then pcall(mouse1click) end
 		if vim then
@@ -410,6 +429,7 @@ local function doAttack(targets, tool)
 		end
 	end
 
+	-- يدمج عبر الريموتات بشكل طبيعي، ويمنع M1 فقط إذا كانت الأداة فاكهة
 	clickTool(tool)
 end
 
@@ -1260,14 +1280,17 @@ local paintSpeedRow, speedBox
 local paintJumpRow, jumpBox
 local paintSpeedPresets, paintJumpPresets
 
-local function syncMoveValues(val)
+local function syncSpeedValue(val)
 	Settings.SpeedValue = val
-	Settings.JumpValue = val
 	if speedBox then speedBox.Text = tostring(val) end
-	if jumpBox then jumpBox.Text = tostring(val) end
 	if paintSpeedRow then paintSpeedRow() end
-	if paintJumpRow then paintJumpRow() end
 	if paintSpeedPresets then paintSpeedPresets() end
+end
+
+local function syncJumpValue(val)
+	Settings.JumpValue = val
+	if jumpBox then jumpBox.Text = tostring(val) end
+	if paintJumpRow then paintJumpRow() end
 	if paintJumpPresets then paintJumpPresets() end
 end
 
@@ -1278,7 +1301,7 @@ paintSpeedRow, speedBox = createToggleRow(mainPage, "Speed", Settings.SpeedValue
 	end,
 	function(n)
 		if ALLOWED_SPEEDS[n] then
-			syncMoveValues(n)
+			syncSpeedValue(n)
 		elseif speedBox then
 			speedBox.Text = tostring(Settings.SpeedValue)
 		end
@@ -1288,7 +1311,7 @@ paintSpeedPresets = createPresetRow(mainPage, SPEED_PRESETS,
 	function() return Settings.SpeedValue end,
 	function(val)
 		Settings.SpeedEnabled = true
-		syncMoveValues(val)
+		syncSpeedValue(val)
 	end)
 
 paintJumpRow, jumpBox = createToggleRow(mainPage, "Jump", Settings.JumpValue, Settings.JumpEnabled, true,
@@ -1298,7 +1321,7 @@ paintJumpRow, jumpBox = createToggleRow(mainPage, "Jump", Settings.JumpValue, Se
 	end,
 	function(n)
 		if ALLOWED_JUMPS[n] then
-			syncMoveValues(n)
+			syncJumpValue(n)
 		elseif jumpBox then
 			jumpBox.Text = tostring(Settings.JumpValue)
 		end
@@ -1308,7 +1331,7 @@ paintJumpPresets = createPresetRow(mainPage, JUMP_PRESETS,
 	function() return Settings.JumpValue end,
 	function(val)
 		Settings.JumpEnabled = true
-		syncMoveValues(val)
+		syncJumpValue(val)
 	end)
 
 createToggleRow(mainPage, "PlayerESP", nil, Settings.PlayerESP, false, function(v) Settings.PlayerESP = v; updatePlayerESP() end)
