@@ -20,8 +20,9 @@ local ALLOWED_SPEEDS = { [100] = true, [200] = true, [300] = true }
 local JUMP_PRESETS = { 100, 200, 300 }
 local ALLOWED_JUMPS = { [100] = true, [200] = true, [300] = true }
 
-local ICON_ASSET_ID = "rbxassetid://0" -- ضع Asset ID للأيقونة المرفوعة هنا
-local BG_MAP_ASSET_ID = "rbxassetid://0" -- اختياري: Asset ID لخلفية الخريطة
+local ICON_ASSET_ID = "rbxassetid://139651071671894"
+local WING_BANNER_ASSET_ID = "rbxassetid://89848258928858"
+local BG_MAP_ASSET_ID = "rbxassetid://83295758629573"
 
 local Settings = {
 	Lang = "EN",
