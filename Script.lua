@@ -27,12 +27,18 @@ local Settings = {
 	WaterWalk = true,
 	PlayerESP = false,
 	FruitESP = false,
-	CameraAimbot = false,
-	CameraAimQuickEnabled = true,
-	CameraAimSpeed = 28,
 	MaxAimDist = 250,
 	AntiLagUsed = false,
 	ActiveTab = "MAIN",
+
+	-- نظام Aimbot + Silent Aim (من ZEZ)
+	AimMenuEnabled = false,
+	SilentAim = true,
+	CamAimbot = false,
+	TeamCheck = false,
+	Smoothness = 0.25,
+	TargetPart = "Head", -- "Head" أو "HumanoidRootPart"
+	AimQuickEnabled = true,
 
 	-- Fast Attack (من ZEZ)
 	FastAttack = false,
@@ -59,7 +65,11 @@ local Texts = {
 		Jump = "JUMP",
 		PlayerESP = "ESP_PLAYERS",
 		FruitESP = "ESP_FRUITS",
-		CamAim = "AIM_CAM",
+		AimHub = "ZEZ_AIM_HUB",
+		SilentAim = "SILENT_360",
+		CamLock = "CAM_LOCK",
+		TeamCheck = "TEAM_CHECK",
+		TargetPart = "TARGET_PART",
 		TabMain = "MAIN",
 		TabAttack = "FAST_ATK",
 		TabSea = "THE_SEA",
@@ -68,7 +78,7 @@ local Texts = {
 		AutoProximity = "AUTO_PROX",
 		AutoFace = "AUTO_FACE_NPC",
 		BoatSpeed = "BOAT_SPEED",
-		QuickCamTitle = "AIM_CAM",
+		QuickAimTitle = "DRAGON/EYE",
 		On = "ON",
 		Off = "OFF"
 	},
@@ -82,7 +92,11 @@ local Texts = {
 		Jump = "القفز",
 		PlayerESP = "كشف اللاعبين",
 		FruitESP = "كشف الفواكه",
-		CamAim = "تصويب الكاميرا",
+		AimHub = "قائمة الإيم (ZEZ)",
+		SilentAim = "سايلنت 360",
+		CamLock = "قفل الكاميرا",
+		TeamCheck = "فحص الفريق",
+		TargetPart = "نقطة الهدف",
 		TabMain = "الرئيسية",
 		TabAttack = "فاست أتاك",
 		TabSea = "البحر",
@@ -91,7 +105,7 @@ local Texts = {
 		AutoProximity = "تفعيل عند القرب",
 		AutoFace = "توجيه للـ NPC",
 		BoatSpeed = "سرعة القارب",
-		QuickCamTitle = "إيم كاميرا",
+		QuickAimTitle = "عين ناروتو",
 		On = "مفعّل",
 		Off = "مقفول"
 	}
@@ -209,37 +223,40 @@ local function getBodyAimPart(character)
 		or character:FindFirstChild("Head")
 end
 
--- أقرب لاعب حيّ (الهدف = مركز الجسم)
-local function getClosestPlayerTarget()
-	local char = LocalPlayer.Character
-	local myRoot = char and char:FindFirstChild("HumanoidRootPart")
+-- أقرب لاعب حيّ (360 درجة بدون اشتراط يكون قدام الكاميرا)
+local currentTargetPart = nil
+
+local function getClosestTarget()
+	local myChar = LocalPlayer.Character
+	local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
 	if not myRoot then return nil end
 
-	local closestAimPart = nil
-	local shortestDist = math.huge
+	local closestPart = nil
+	local shortestDist = Settings.MaxAimDist
 
 	for _, plr in ipairs(Players:GetPlayers()) do
 		if plr ~= LocalPlayer and plr.Character then
-			local tHum = plr.Character:FindFirstChildOfClass("Humanoid")
-			local tRoot = plr.Character:FindFirstChild("HumanoidRootPart")
-			if tHum and tHum.Health > 0 and tRoot then
-				local aimPart = getBodyAimPart(plr.Character)
-				if aimPart then
-					local dist = (myRoot.Position - aimPart.Position).Magnitude
-					if dist <= Settings.MaxAimDist and dist < shortestDist then
-						shortestDist = dist
-						closestAimPart = aimPart
-					end
+			if Settings.TeamCheck and plr.Team == LocalPlayer.Team then
+				continue
+			end
+			local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+			local part = plr.Character:FindFirstChild(Settings.TargetPart)
+				or getBodyAimPart(plr.Character)
+			if hum and hum.Health > 0 and part then
+				local dist = (myRoot.Position - part.Position).Magnitude
+				if dist < shortestDist then
+					shortestDist = dist
+					closestPart = part
 				end
 			end
 		end
 	end
-	return closestAimPart
+
+	return closestPart
 end
 
--- ===== السرعة + القفز + كاميرا الإيم السريعة (على مركز الجسم) =====
+-- ===== السرعة + القفز + نظام Aimbot (من ZEZ) =====
 local lastTargetScan = 0
-local cachedAimPart = nil
 
 RunService.RenderStepped:Connect(function(dt)
 	local char = LocalPlayer.Character
@@ -258,22 +275,69 @@ RunService.RenderStepped:Connect(function(dt)
 
 	if os.clock() - lastTargetScan > 0.08 then
 		lastTargetScan = os.clock()
-		cachedAimPart = getClosestPlayerTarget()
+		currentTargetPart = getClosestTarget()
 	end
 
-	local aimPart = cachedAimPart
-	if aimPart and not aimPart.Parent then
-		cachedAimPart = nil
-		aimPart = nil
-	end
-
-	-- كاميرا الإيم السريعة على مركز الجسم
-	if Settings.CameraAimbot and Settings.CameraAimQuickEnabled and Camera and aimPart then
-		local alpha = 1 - math.exp(-Settings.CameraAimSpeed * dt)
-		local targetCF = CFrame.lookAt(Camera.CFrame.Position, aimPart.Position)
-		Camera.CFrame = Camera.CFrame:Lerp(targetCF, math.clamp(alpha, 0, 1))
+	if Settings.AimMenuEnabled and Settings.AimQuickEnabled and Settings.CamAimbot
+		and Camera and currentTargetPart and currentTargetPart.Parent then
+		local targetCF = CFrame.new(Camera.CFrame.Position, currentTargetPart.Position)
+		local alpha = math.clamp(Settings.Smoothness * (dt * 60), 0, 1)
+		Camera.CFrame = Camera.CFrame:Lerp(targetCF, alpha)
 	end
 end)
+
+-- توجيه الرمي/الريموتات للهدف (Silent Aim 360 من ZEZ)
+do
+	local function isNoise(self)
+		local n = self.Name
+		return string.find(n, "Analytics", 1, true)
+			or string.find(n, "HumanoidActivity", 1, true)
+			or string.find(n, "Ping", 1, true)
+			or string.find(n, "Telemetry", 1, true)
+			or n == "Location"
+	end
+
+	if hookmetamethod and getnamecallmethod then
+		local oldNamecall
+		oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
+			local method = getnamecallmethod()
+
+			if Settings.AimMenuEnabled and Settings.AimQuickEnabled and Settings.SilentAim
+				and currentTargetPart and currentTargetPart.Parent then
+				local targetPos = currentTargetPart.Position
+
+				if (method == "FireServer" or method == "InvokeServer") and not isNoise(self) then
+					local args = { ... }
+					local cam = Workspace.CurrentCamera
+					local modified = false
+
+					for i = 1, #args do
+						local v = args[i]
+						local t = typeof(v)
+						if t == "CFrame" then
+							args[i] = CFrame.new(v.Position, targetPos)
+							modified = true
+						elseif t == "Vector3" then
+							if cam and v.Magnitude > 0.5 and v.Magnitude < 1.5 then
+								args[i] = (targetPos - cam.CFrame.Position).Unit
+								modified = true
+							elseif v.Magnitude > 5 then
+								args[i] = targetPos
+								modified = true
+							end
+						end
+					end
+
+					if modified then
+						return oldNamecall(self, table.unpack(args))
+					end
+				end
+			end
+
+			return oldNamecall(self, ...)
+		end)
+	end
+end
 
 -- ===== FAST ATTACK + THE SEA (من ZEZ) =====
 local lastAttack = 0
@@ -860,58 +924,208 @@ tabMainBtn.MouseButton1Click:Connect(function() Settings.ActiveTab = "MAIN"; ref
 tabAtkBtn.MouseButton1Click:Connect(function() Settings.ActiveTab = "FAST_ATK"; refreshTabs() end)
 tabSeaBtn.MouseButton1Click:Connect(function() Settings.ActiveTab = "THE_SEA"; refreshTabs() end)
 
--- مربع صغير قابل للسحب لتفعيل/إيقاف كاميرا الإيم بدون فتح القائمة
-local QuickCamBox = Instance.new("TextButton")
-QuickCamBox.Name = "HamoQuickCamBox"
-QuickCamBox.Size = UDim2.new(0, 88, 0, 54)
-QuickCamBox.Position = UDim2.new(0.84, 0, 0.36, 0)
-QuickCamBox.BackgroundColor3 = Color3.fromRGB(8, 11, 9)
-QuickCamBox.Text = ""
-QuickCamBox.AutoButtonColor = false
-QuickCamBox.Visible = false
-QuickCamBox.ZIndex = 30
-QuickCamBox.Parent = ScreenGui
-Instance.new("UICorner", QuickCamBox).CornerRadius = UDim.new(0, 8)
+-- ===== مربع الإيم الصغير القابل للسحب + أنيميشن عين التنين المقفولة / عيون ناروتو =====
+local QuickAimBox = Instance.new("TextButton")
+QuickAimBox.Name = "HamoQuickAimBox"
+QuickAimBox.Size = UDim2.new(0, 102, 0, 74)
+QuickAimBox.Position = UDim2.new(0.83, 0, 0.34, 0)
+QuickAimBox.BackgroundColor3 = Color3.fromRGB(8, 11, 9)
+QuickAimBox.Text = ""
+QuickAimBox.AutoButtonColor = false
+QuickAimBox.Visible = false
+QuickAimBox.ZIndex = 30
+QuickAimBox.Parent = ScreenGui
+Instance.new("UICorner", QuickAimBox).CornerRadius = UDim.new(0, 10)
 
-local qcs = Instance.new("UIStroke")
-qcs.Color = Color3.fromRGB(0, 255, 102)
-qcs.Thickness = 1.5
-qcs.Parent = QuickCamBox
+local qas = Instance.new("UIStroke")
+qas.Color = Color3.fromRGB(0, 255, 102)
+qas.Thickness = 1.6
+qas.Parent = QuickAimBox
 
-local qTitle = Instance.new("TextLabel")
-qTitle.Size = UDim2.new(1, -8, 0, 20)
-qTitle.Position = UDim2.new(0, 4, 0, 5)
-qTitle.BackgroundTransparency = 1
-qTitle.TextColor3 = Color3.fromRGB(0, 229, 255)
-qTitle.TextSize = 11
-qTitle.Parent = QuickCamBox
+local eyeViewport = Instance.new("Frame")
+eyeViewport.Size = UDim2.new(1, -12, 0, 38)
+eyeViewport.Position = UDim2.new(0, 6, 0, 6)
+eyeViewport.BackgroundColor3 = Color3.fromRGB(12, 16, 13)
+eyeViewport.ClipsDescendants = true
+eyeViewport.ZIndex = 31
+eyeViewport.Parent = QuickAimBox
+Instance.new("UICorner", eyeViewport).CornerRadius = UDim.new(0, 7)
 
-local qState = Instance.new("TextLabel")
-qState.Size = UDim2.new(1, -8, 0, 20)
-qState.Position = UDim2.new(0, 4, 0, 26)
-qState.BackgroundTransparency = 1
-qState.Font = Enum.Font.GothamBold
-qState.TextSize = 11
-qState.Parent = QuickCamBox
+-- جفن / شكل العين
+local eyeOuter = Instance.new("Frame")
+eyeOuter.AnchorPoint = Vector2.new(0.5, 0.5)
+eyeOuter.Position = UDim2.new(0.5, 0, 0.5, 0)
+eyeOuter.Size = UDim2.new(0.86, 0, 0.22, 0)
+eyeOuter.BackgroundColor3 = Color3.fromRGB(255, 45, 65)
+eyeOuter.ZIndex = 32
+eyeOuter.Parent = eyeViewport
+Instance.new("UICorner", eyeOuter).CornerRadius = UDim.new(1, 0)
 
-local function refreshQuickCamBox()
-	QuickCamBox.Visible = Settings.CameraAimbot
-	qTitle.Font = getFont()
-	qTitle.Text = getText("QuickCamTitle")
-	local on = Settings.CameraAimQuickEnabled
-	qState.Text = on and getText("On") or getText("Off")
-	qState.TextColor3 = on and Color3.fromRGB(0, 255, 102) or Color3.fromRGB(255, 75, 105)
-	QuickCamBox.BackgroundColor3 = on and Color3.fromRGB(15, 30, 20) or Color3.fromRGB(26, 12, 16)
-	qcs.Color = on and Color3.fromRGB(0, 255, 102) or Color3.fromRGB(255, 75, 105)
+local eyeStroke = Instance.new("UIStroke")
+eyeStroke.Color = Color3.fromRGB(255, 120, 135)
+eyeStroke.Thickness = 1.4
+eyeStroke.Parent = eyeOuter
+
+-- قزحية العين (تظهر عند الفتح)
+local eyeIris = Instance.new("Frame")
+eyeIris.AnchorPoint = Vector2.new(0.5, 0.5)
+eyeIris.Position = UDim2.new(0.5, 0, 0.5, 0)
+eyeIris.Size = UDim2.new(0, 24, 0, 24)
+eyeIris.BackgroundColor3 = Color3.fromRGB(215, 20, 42)
+eyeIris.Visible = false
+eyeIris.ZIndex = 33
+eyeIris.Parent = eyeOuter
+Instance.new("UICorner", eyeIris).CornerRadius = UDim.new(1, 0)
+
+local irisStroke = Instance.new("UIStroke")
+irisStroke.Color = Color3.fromRGB(15, 15, 18)
+irisStroke.Thickness = 1.8
+irisStroke.Parent = eyeIris
+
+-- نقاط التوموي / حلقات الرينغان
+local tomo1 = Instance.new("Frame")
+tomo1.AnchorPoint = Vector2.new(0.5, 0.5)
+tomo1.Position = UDim2.new(0.5, 0, 0.18, 0)
+tomo1.Size = UDim2.new(0, 5, 0, 5)
+tomo1.BackgroundColor3 = Color3.fromRGB(12, 12, 14)
+tomo1.ZIndex = 34
+tomo1.Parent = eyeIris
+Instance.new("UICorner", tomo1).CornerRadius = UDim.new(1, 0)
+
+local tomo2 = Instance.new("Frame")
+tomo2.AnchorPoint = Vector2.new(0.5, 0.5)
+tomo2.Position = UDim2.new(0.82, 0, 0.72, 0)
+tomo2.Size = UDim2.new(0, 5, 0, 5)
+tomo2.BackgroundColor3 = Color3.fromRGB(12, 12, 14)
+tomo2.ZIndex = 34
+tomo2.Parent = eyeIris
+Instance.new("UICorner", tomo2).CornerRadius = UDim.new(1, 0)
+
+local tomo3 = Instance.new("Frame")
+tomo3.AnchorPoint = Vector2.new(0.5, 0.5)
+tomo3.Position = UDim2.new(0.18, 0, 0.72, 0)
+tomo3.Size = UDim2.new(0, 5, 0, 5)
+tomo3.BackgroundColor3 = Color3.fromRGB(12, 12, 14)
+tomo3.ZIndex = 34
+tomo3.Parent = eyeIris
+Instance.new("UICorner", tomo3).CornerRadius = UDim.new(1, 0)
+
+local pupil = Instance.new("Frame")
+pupil.AnchorPoint = Vector2.new(0.5, 0.5)
+pupil.Position = UDim2.new(0.5, 0, 0.5, 0)
+pupil.Size = UDim2.new(0, 8, 0, 8)
+pupil.BackgroundColor3 = Color3.fromRGB(12, 12, 14)
+pupil.ZIndex = 35
+pupil.Parent = eyeIris
+Instance.new("UICorner", pupil).CornerRadius = UDim.new(1, 0)
+
+local qEyeLabel = Instance.new("TextLabel")
+qEyeLabel.Size = UDim2.new(1, -8, 0, 22)
+qEyeLabel.Position = UDim2.new(0, 4, 0, 47)
+qEyeLabel.BackgroundTransparency = 1
+qEyeLabel.Font = Enum.Font.GothamBold
+qEyeLabel.TextSize = 10
+qEyeLabel.ZIndex = 31
+qEyeLabel.Parent = QuickAimBox
+
+local NARUTO_EYES = {
+	{ name = "SHARINGAN",  iris = Color3.fromRGB(220, 24, 42),  outer = Color3.fromRGB(245, 235, 235), ring = Color3.fromRGB(255, 45, 65),  pupil = Color3.fromRGB(12, 12, 14),  tomoe = true },
+	{ name = "MANGEKYOU",  iris = Color3.fromRGB(185, 10, 28),  outer = Color3.fromRGB(255, 140, 145), ring = Color3.fromRGB(255, 20, 40),  pupil = Color3.fromRGB(8, 8, 10),    tomoe = true },
+	{ name = "RINNEGAN",   iris = Color3.fromRGB(158, 118, 225), outer = Color3.fromRGB(218, 205, 245), ring = Color3.fromRGB(175, 120, 255), pupil = Color3.fromRGB(35, 22, 65),  tomoe = false },
+	{ name = "SAGE_EYE",   iris = Color3.fromRGB(255, 198, 35),  outer = Color3.fromRGB(255, 246, 205), ring = Color3.fromRGB(255, 165, 20),  pupil = Color3.fromRGB(235, 95, 10),  tomoe = false }
+}
+
+local eyeAnimToken = 0
+local eyeSpinConn = nil
+local currentEyeIdx = 1
+
+local function stopEyeSpin()
+	if eyeSpinConn then
+		eyeSpinConn:Disconnect()
+		eyeSpinConn = nil
+	end
+end
+
+local function animateDragonClosedEye()
+	eyeAnimToken += 1
+	stopEyeSpin()
+
+	qEyeLabel.Text = "DRAGON EYE • OFF"
+	qEyeLabel.TextColor3 = Color3.fromRGB(255, 95, 110)
+	qas.Color = Color3.fromRGB(180, 45, 60)
+	QuickAimBox.BackgroundColor3 = Color3.fromRGB(16, 10, 12)
+
+	eyeIris.Visible = false
+	TweenService:Create(eyeOuter, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = UDim2.new(0.84, 0, 0.14, 0),
+		BackgroundColor3 = Color3.fromRGB(120, 25, 38)
+	}):Play()
+	eyeStroke.Color = Color3.fromRGB(220, 55, 75)
+end
+
+local function animateNarutoOpenEye()
+	eyeAnimToken += 1
+	local myToken = eyeAnimToken
+	stopEyeSpin()
+
+	currentEyeIdx = (currentEyeIdx % #NARUTO_EYES) + 1
+	local eyeData = NARUTO_EYES[currentEyeIdx]
+
+	qEyeLabel.Text = eyeData.name
+	qEyeLabel.TextColor3 = eyeData.ring
+	qas.Color = eyeData.ring
+	QuickAimBox.BackgroundColor3 = Color3.fromRGB(10, 14, 18)
+
+	eyeOuter.BackgroundColor3 = eyeData.outer
+	eyeStroke.Color = eyeData.ring
+	eyeIris.BackgroundColor3 = eyeData.iris
+	pupil.BackgroundColor3 = eyeData.pupil
+	tomo1.Visible = eyeData.tomoe
+	tomo2.Visible = eyeData.tomoe
+	tomo3.Visible = eyeData.tomoe
+
+	-- فتح الجفن
+	local openTween = TweenService:Create(eyeOuter, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+		Size = UDim2.new(0.90, 0, 0.88, 0)
+	})
+	openTween:Play()
+
+	task.delay(0.11, function()
+		if eyeAnimToken ~= myToken then return end
+		eyeIris.Visible = true
+		eyeIris.Size = UDim2.new(0, 4, 0, 4)
+		TweenService:Create(eyeIris, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			Size = UDim2.new(0, 28, 0, 28)
+		}):Play()
+	end)
+
+	-- دوران خفيف للعين المفعلة
+	eyeSpinConn = RunService.RenderStepped:Connect(function(dt)
+		if eyeAnimToken ~= myToken or not QuickAimBox.Visible then return end
+		eyeIris.Rotation = (eyeIris.Rotation + dt * 95) % 360
+	end)
+end
+
+local function refreshQuickAimBox()
+	QuickAimBox.Visible = Settings.AimMenuEnabled
+	if not Settings.AimMenuEnabled then
+		stopEyeSpin()
+		return
+	end
+	if Settings.AimQuickEnabled then
+		animateNarutoOpenEye()
+	else
+		animateDragonClosedEye()
+	end
 end
 
 local refreshUIList = {}
-local syncCamUI = nil
+local syncAimUI = nil
 
-makeDraggable(QuickCamBox, function()
-	Settings.CameraAimQuickEnabled = not Settings.CameraAimQuickEnabled
-	refreshQuickCamBox()
-	if syncCamUI then syncCamUI() end
+makeDraggable(QuickAimBox, function()
+	Settings.AimQuickEnabled = not Settings.AimQuickEnabled
+	refreshQuickAimBox()
+	if syncAimUI then syncAimUI() end
 end)
 
 local typeToken = 0
@@ -984,7 +1198,7 @@ ToggleSquare.MouseButton1Click:Connect(function()
 	setMenuVisible(not isMenuOpen)
 end)
 
-local function createToggleRow(parent, key, defaultVal, initialState, hasInput, onToggle, onInput, getter)
+local function createToggleRow(parent, key, defaultVal, initialState, hasInput, onToggle, onInput, getter, customTextFn)
 	local row = Instance.new("Frame")
 	row.Size = UDim2.new(1, -4, 0, 38)
 	row.BackgroundTransparency = 1
@@ -1011,7 +1225,9 @@ local function createToggleRow(parent, key, defaultVal, initialState, hasInput, 
 		if getter then state = getter() end
 		local label = getText(key)
 		btn.Font = getFont()
-		if Settings.Lang == "AR" then
+		if customTextFn then
+			btn.Text = customTextFn(label, state)
+		elseif Settings.Lang == "AR" then
 			btn.Text = label .. (state and "  •  مفعّل" or "  •  مقفول")
 		else
 			btn.Text = (state and "[#] " or "[ ] ") .. label
@@ -1224,15 +1440,49 @@ local paintJumpPresets = createPresetRow(mainPage, JUMP_PRESETS,
 createToggleRow(mainPage, "PlayerESP", nil, Settings.PlayerESP, false, function(v) Settings.PlayerESP = v; updatePlayerESP() end)
 createToggleRow(mainPage, "FruitESP", nil, Settings.FruitESP, false, function(v) setFruitESP(v) end)
 
-local paintCamRow = createToggleRow(mainPage, "CamAim", nil, Settings.CameraAimbot, false, function(v)
-	Settings.CameraAimbot = v
-	if v then Settings.CameraAimQuickEnabled = true end
-	refreshQuickCamBox()
-end, nil, function() return Settings.CameraAimbot end)
+-- عناصر ZEZ Aimbot / Silent Aim داخل MAIN
+local paintAimHubRow = createToggleRow(mainPage, "AimHub", nil, Settings.AimMenuEnabled, false, function(v)
+	Settings.AimMenuEnabled = v
+	if v then Settings.AimQuickEnabled = true end
+	refreshQuickAimBox()
+end, nil, function() return Settings.AimMenuEnabled end)
 
-syncCamUI = function()
-	paintCamRow()
-	refreshQuickCamBox()
+createToggleRow(mainPage, "SilentAim", nil, Settings.SilentAim, false, function(v) Settings.SilentAim = v end, nil, function() return Settings.SilentAim end)
+createToggleRow(mainPage, "CamLock", nil, Settings.CamAimbot, false, function(v) Settings.CamAimbot = v end, nil, function() return Settings.CamAimbot end)
+createToggleRow(mainPage, "TeamCheck", nil, Settings.TeamCheck, false, function(v) Settings.TeamCheck = v end, nil, function() return Settings.TeamCheck end)
+
+createToggleRow(mainPage, "TargetPart", nil, false, false, function()
+	Settings.TargetPart = (Settings.TargetPart == "Head") and "HumanoidRootPart" or "Head"
+end, nil, function() return Settings.TargetPart == "HumanoidRootPart" end, function(label)
+	local p = (Settings.TargetPart == "Head") and "Head" or "Body"
+	return label .. ": " .. p
+end)
+
+local distLbl
+distLbl = makeStepper(mainPage, "Max Dist: " .. Settings.MaxAimDist,
+	function()
+		Settings.MaxAimDist = math.max(50, Settings.MaxAimDist - 50)
+		distLbl.Text = "Max Dist: " .. Settings.MaxAimDist
+	end,
+	function()
+		Settings.MaxAimDist = math.min(1000, Settings.MaxAimDist + 50)
+		distLbl.Text = "Max Dist: " .. Settings.MaxAimDist
+	end)
+
+local smoothLbl
+smoothLbl = makeStepper(mainPage, string.format("Smooth: %.2f", Settings.Smoothness),
+	function()
+		Settings.Smoothness = math.max(0.05, tonumber(string.format("%.2f", Settings.Smoothness - 0.05)))
+		smoothLbl.Text = string.format("Smooth: %.2f", Settings.Smoothness)
+	end,
+	function()
+		Settings.Smoothness = math.min(1.00, tonumber(string.format("%.2f", Settings.Smoothness + 0.05)))
+		smoothLbl.Text = string.format("Smooth: %.2f", Settings.Smoothness)
+	end)
+
+syncAimUI = function()
+	paintAimHubRow()
+	refreshQuickAimBox()
 end
 
 -- ===== صفحة FAST ATTACK =====
@@ -1389,7 +1639,7 @@ local function applyLanguage()
 	refreshTabs()
 	paintAntiLag()
 	for _, fn in ipairs(refreshUIList) do fn() end
-	refreshQuickCamBox()
+	refreshQuickAimBox()
 	if Settings.PlayerESP then updatePlayerESP() end
 end
 
