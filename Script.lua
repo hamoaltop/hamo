@@ -139,8 +139,9 @@ if parentGui:FindFirstChild("HamoHubGui") then
 	parentGui.HamoHubGui:Destroy()
 end
 
-local function makeDraggable(guiObject, onClick, threshold)
+local function makeDraggable(guiObject, onClick, threshold, moveTarget)
 	threshold = threshold or 4
+	local target = moveTarget or guiObject
 	local dragging = false
 	local dragStart = Vector2.zero
 	local startPos = UDim2.new()
@@ -161,7 +162,7 @@ local function makeDraggable(guiObject, onClick, threshold)
 		dragging = true
 		moved = false
 		dragStart = Vector2.new(input.Position.X, input.Position.Y)
-		startPos = guiObject.Position
+		startPos = target.Position
 
 		table.insert(conns, UserInputService.InputChanged:Connect(function(changed)
 			if not dragging then return end
@@ -173,7 +174,7 @@ local function makeDraggable(guiObject, onClick, threshold)
 				moved = true
 			end
 			if moved then
-				guiObject.Position = UDim2.new(
+				target.Position = UDim2.new(
 					startPos.X.Scale, startPos.X.Offset + delta.X,
 					startPos.Y.Scale, startPos.Y.Offset + delta.Y
 				)
@@ -561,7 +562,7 @@ end
 local function getTeamColor(plr)
 	local teamName = plr.Team and string.lower(plr.Team.Name) or ""
 	if string.find(teamName, "marine", 1, true) then
-		return Color3.fromRGB(56, 218, 255)
+		return Color3.fromRGB(255, 80, 90)
 	end
 	return Color3.fromRGB(255, 42, 85)
 end
@@ -710,7 +711,7 @@ local function attachFruitTag(container, anchor, cleanName)
 		lbl.Name = "Label"
 		lbl.Size = UDim2.new(1, 0, 1, 0)
 		lbl.BackgroundTransparency = 1
-		lbl.TextColor3 = Color3.fromRGB(56, 218, 255)
+		lbl.TextColor3 = Color3.fromRGB(255, 90, 100)
 		lbl.TextStrokeTransparency = 0.2
 		lbl.TextSize = 15
 		lbl.Parent = bill
@@ -793,30 +794,32 @@ Players.PlayerRemoving:Connect(function(plr)
 end)
 
 local PALETTE = {
-	VoidBg     = Color3.fromRGB(11, 18, 24),
-	CardBg     = Color3.fromRGB(16, 26, 34),
-	CardHover  = Color3.fromRGB(21, 33, 43),
-	CardActive = Color3.fromRGB(18, 36, 48),
-	HeaderBg   = Color3.fromRGB(14, 22, 30),
-	Gold       = Color3.fromRGB(198, 156, 86),
-	GoldBright = Color3.fromRGB(238, 204, 132),
-	Cyan       = Color3.fromRGB(56, 218, 255),
-	CyanDim    = Color3.fromRGB(26, 96, 124),
-	TextMain   = Color3.fromRGB(228, 238, 244),
-	TextMuted  = Color3.fromRGB(148, 172, 186),
+	VoidBg     = Color3.fromRGB(7, 6, 7),
+	CardBg     = Color3.fromRGB(17, 12, 13),
+	CardHover  = Color3.fromRGB(26, 15, 16),
+	CardActive = Color3.fromRGB(40, 14, 16),
+	HeaderBg   = Color3.fromRGB(12, 8, 9),
+	Gold       = Color3.fromRGB(214, 32, 44),
+	GoldBright = Color3.fromRGB(255, 92, 104),
+	GoldDark   = Color3.fromRGB(52, 8, 12),
+	Cyan       = Color3.fromRGB(255, 72, 86),
+	CyanDim    = Color3.fromRGB(92, 18, 24),
+	TextMain   = Color3.fromRGB(236, 226, 228),
+	TextMuted  = Color3.fromRGB(160, 140, 144),
 }
 
 local THEMES = {
-	{ name = "Gold",   base = Color3.fromRGB(198,156,86),  bright = Color3.fromRGB(238,204,132), dark = Color3.fromRGB(122,88,42) },
-	{ name = "Cyan",   base = Color3.fromRGB(56,218,255),  bright = Color3.fromRGB(170,240,255), dark = Color3.fromRGB(18,110,150) },
-	{ name = "Red",    base = Color3.fromRGB(255,66,92),   bright = Color3.fromRGB(255,150,165), dark = Color3.fromRGB(140,22,42) },
-	{ name = "Pink",   base = Color3.fromRGB(255,105,180), bright = Color3.fromRGB(255,180,215), dark = Color3.fromRGB(150,45,100) },
-	{ name = "Purple", base = Color3.fromRGB(168,110,255), bright = Color3.fromRGB(215,185,255), dark = Color3.fromRGB(90,50,150) },
-	{ name = "Blue",   base = Color3.fromRGB(80,140,255),  bright = Color3.fromRGB(170,200,255), dark = Color3.fromRGB(40,80,160) },
-	{ name = "Green",  base = Color3.fromRGB(80,220,130),  bright = Color3.fromRGB(170,255,200), dark = Color3.fromRGB(35,120,70) },
-	{ name = "Orange", base = Color3.fromRGB(255,150,60),  bright = Color3.fromRGB(255,205,150), dark = Color3.fromRGB(150,80,25) },
-	{ name = "White",  base = Color3.fromRGB(220,228,235), bright = Color3.fromRGB(255,255,255), dark = Color3.fromRGB(140,150,160) },
-	{ name = "Yellow", base = Color3.fromRGB(255,225,70),  bright = Color3.fromRGB(255,245,170), dark = Color3.fromRGB(160,135,30) },
+	{ name = "Blood",  base = Color3.fromRGB(214,32,44),  bright = Color3.fromRGB(255,92,104),  dark = Color3.fromRGB(52,8,12) },
+	{ name = "Gold",   base = Color3.fromRGB(198,156,86), bright = Color3.fromRGB(238,204,132), dark = Color3.fromRGB(122,88,42) },
+	{ name = "Cyan",   base = Color3.fromRGB(56,218,255), bright = Color3.fromRGB(170,240,255), dark = Color3.fromRGB(18,110,150) },
+	{ name = "Red",    base = Color3.fromRGB(255,66,92),  bright = Color3.fromRGB(255,150,165), dark = Color3.fromRGB(140,22,42) },
+	{ name = "Pink",   base = Color3.fromRGB(255,105,180),bright = Color3.fromRGB(255,180,215), dark = Color3.fromRGB(150,45,100) },
+	{ name = "Purple", base = Color3.fromRGB(168,110,255),bright = Color3.fromRGB(215,185,255), dark = Color3.fromRGB(90,50,150) },
+	{ name = "Blue",   base = Color3.fromRGB(80,140,255), bright = Color3.fromRGB(170,200,255), dark = Color3.fromRGB(40,80,160) },
+	{ name = "Green",  base = Color3.fromRGB(80,220,130), bright = Color3.fromRGB(170,255,200), dark = Color3.fromRGB(35,120,70) },
+	{ name = "Orange", base = Color3.fromRGB(255,150,60), bright = Color3.fromRGB(255,205,150), dark = Color3.fromRGB(150,80,25) },
+	{ name = "White",  base = Color3.fromRGB(220,228,235),bright = Color3.fromRGB(255,255,255), dark = Color3.fromRGB(140,150,160) },
+	{ name = "Yellow", base = Color3.fromRGB(255,225,70), bright = Color3.fromRGB(255,245,170), dark = Color3.fromRGB(160,135,30) },
 }
 
 local themeTargets = {}
@@ -837,7 +840,7 @@ local function addGoldFrame(inst, thickness, cornerRadius, transparency)
 	grad.Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, PALETTE.GoldBright),
 		ColorSequenceKeypoint.new(0.5, PALETTE.Gold),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(122, 88, 42)),
+		ColorSequenceKeypoint.new(1, PALETTE.GoldDark),
 	})
 	grad.Rotation = 90
 	grad.Parent = stroke
@@ -866,14 +869,14 @@ ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.Parent = parentGui
 
--- ==== خط الإيم بوت (Tracer) رفيع أصفر ====
+-- ==== خط الإيم بوت (رفيع 1px) ====
 local TracerLine = Instance.new("Frame")
 TracerLine.Name = "HamoTracer"
 TracerLine.AnchorPoint = Vector2.new(0.5, 0.5)
 TracerLine.BackgroundColor3 = Color3.fromRGB(255, 255, 0)
 TracerLine.BackgroundTransparency = 0.05
 TracerLine.BorderSizePixel = 0
-TracerLine.Size = UDim2.new(0, 1, 0, 2)
+TracerLine.Size = UDim2.new(0, 1, 0, 1)
 TracerLine.Visible = false
 TracerLine.ZIndex = 999
 TracerLine.Active = false
@@ -885,20 +888,23 @@ local function updateTracer()
 		return
 	end
 	local cam = Workspace.CurrentCamera
-	if not cam then
+	local char = LocalPlayer.Character
+	local myRoot = char and char:FindFirstChild("HumanoidRootPart")
+	if not cam or not myRoot then
 		TracerLine.Visible = false
 		return
 	end
 
-	local screenPos, onScreen = cam:WorldToViewportPoint(currentTargetPart.Position)
-	if not onScreen then
+	local fromVec, fromOn = cam:WorldToViewportPoint(myRoot.Position)
+	local toVec, toOn = cam:WorldToViewportPoint(currentTargetPart.Position)
+	if not toOn then
 		TracerLine.Visible = false
 		return
 	end
 
 	local vp = cam.ViewportSize
-	local origin = Vector2.new(vp.X * 0.5, vp.Y)       -- أسفل منتصف الشاشة
-	local target = Vector2.new(screenPos.X, screenPos.Y)
+	local origin = fromOn and Vector2.new(fromVec.X, fromVec.Y) or Vector2.new(vp.X * 0.5, vp.Y)
+	local target = Vector2.new(toVec.X, toVec.Y)
 	local delta = target - origin
 	local length = delta.Magnitude
 	if length < 2 then
@@ -911,7 +917,7 @@ local function updateTracer()
 
 	TracerLine.Visible = true
 	TracerLine.Position = UDim2.new(0, mid.X, 0, mid.Y)
-	TracerLine.Size = UDim2.new(0, length, 0, 2)
+	TracerLine.Size = UDim2.new(0, length, 0, 1)
 	TracerLine.Rotation = angle
 end
 
@@ -954,6 +960,8 @@ MainFrame.Active = true
 MainFrame.Parent = ScreenGui
 addGoldFrame(MainFrame, 2.2, 12, 0.08)
 
+makeDraggable(MainFrame, nil, 8)
+
 local BgMap = Instance.new("ImageLabel")
 BgMap.Size = UDim2.new(1, 0, 1, 0)
 BgMap.BackgroundTransparency = 1
@@ -974,6 +982,8 @@ Header.BackgroundColor3 = PALETTE.HeaderBg
 Header.ZIndex = 2
 Header.Parent = MainFrame
 addGoldFrame(Header, 1.8, 9, 0.1)
+
+makeDraggable(Header, nil, 8, MainFrame)
 
 local Title = Instance.new("TextLabel")
 Title.Size = UDim2.new(1, -78, 1, 0)
@@ -1075,8 +1085,8 @@ for i, theme in ipairs(THEMES) do
 
 	local st = Instance.new("UIStroke")
 	st.Color = theme.bright
-	st.Thickness = 1.2
-	st.Transparency = 0.35
+	st.Thickness = (i == 1) and 1.8 or 1.2
+	st.Transparency = (i == 1) and 0 or 0.5
 	st.Parent = dot
 
 	table.insert(dotButtons, { dot = dot, stroke = st, theme = theme })
@@ -1465,7 +1475,7 @@ local function makeStepper(parent, labelText, onMinus, onPlus)
 		addGoldFrame(b, 1, 6, 0.35)
 
 		b.MouseEnter:Connect(function()
-			TweenService:Create(b, TweenInfo.new(0.1), { BackgroundColor3 = Color3.fromRGB(36, 120, 150) }):Play()
+			TweenService:Create(b, TweenInfo.new(0.1), { BackgroundColor3 = Color3.fromRGB(120, 26, 34) }):Play()
 		end)
 		b.MouseLeave:Connect(function()
 			TweenService:Create(b, TweenInfo.new(0.1), { BackgroundColor3 = PALETTE.CyanDim }):Play()
@@ -1499,14 +1509,17 @@ local paintSpeedRow, speedBox
 local paintJumpRow, jumpBox
 local paintSpeedPresets, paintJumpPresets
 
-local function syncMoveValues(val)
+local function syncSpeedValue(val)
 	Settings.SpeedValue = val
-	Settings.JumpValue = val
 	if speedBox then speedBox.Text = tostring(val) end
-	if jumpBox then jumpBox.Text = tostring(val) end
 	if paintSpeedRow then paintSpeedRow() end
-	if paintJumpRow then paintJumpRow() end
 	if paintSpeedPresets then paintSpeedPresets() end
+end
+
+local function syncJumpValue(val)
+	Settings.JumpValue = val
+	if jumpBox then jumpBox.Text = tostring(val) end
+	if paintJumpRow then paintJumpRow() end
 	if paintJumpPresets then paintJumpPresets() end
 end
 
@@ -1516,15 +1529,18 @@ paintSpeedRow, speedBox = createToggleRow(mainPage, "Speed", Settings.SpeedValue
 		if not v then restoreSpeed() end
 	end,
 	function(n)
-		if ALLOWED_SPEEDS[n] then syncMoveValues(n)
-		elseif speedBox then speedBox.Text = tostring(Settings.SpeedValue) end
+		if ALLOWED_SPEEDS[n] then
+			syncSpeedValue(n)
+		elseif speedBox then
+			speedBox.Text = tostring(Settings.SpeedValue)
+		end
 	end)
 
 paintSpeedPresets = createPresetRow(mainPage, SPEED_PRESETS,
 	function() return Settings.SpeedValue end,
 	function(val)
 		Settings.SpeedEnabled = true
-		syncMoveValues(val)
+		syncSpeedValue(val)
 	end)
 
 paintJumpRow, jumpBox = createToggleRow(mainPage, "Jump", Settings.JumpValue, Settings.JumpEnabled, true,
@@ -1533,15 +1549,18 @@ paintJumpRow, jumpBox = createToggleRow(mainPage, "Jump", Settings.JumpValue, Se
 		if not v then restoreJump() end
 	end,
 	function(n)
-		if ALLOWED_JUMPS[n] then syncMoveValues(n)
-		elseif jumpBox then jumpBox.Text = tostring(Settings.JumpValue) end
+		if ALLOWED_JUMPS[n] then
+			syncJumpValue(n)
+		elseif jumpBox then
+			jumpBox.Text = tostring(Settings.JumpValue)
+		end
 	end)
 
 paintJumpPresets = createPresetRow(mainPage, JUMP_PRESETS,
 	function() return Settings.JumpValue end,
 	function(val)
 		Settings.JumpEnabled = true
-		syncMoveValues(val)
+		syncJumpValue(val)
 	end)
 
 createToggleRow(mainPage, "PlayerESP", nil, Settings.PlayerESP, false, function(v) Settings.PlayerESP = v; updatePlayerESP() end)
@@ -1603,150 +1622,4 @@ delayLbl = makeStepper(attackPage, string.format("⚔ Delay: %.2fs", Settings.At
 		delayLbl.Text = string.format("⚔ Delay: %.2fs", Settings.AttackDelay)
 	end,
 	function()
-		Settings.AttackDelay = math.min(0.50, tonumber(string.format("%.2f", Settings.AttackDelay + 0.02)))
-		delayLbl.Text = string.format("⚔ Delay: %.2fs", Settings.AttackDelay)
-	end)
-
-local rangeLbl
-rangeLbl = makeStepper(attackPage, string.format("⚔ Range: %d", Settings.AttackRange),
-	function()
-		Settings.AttackRange = math.max(10, Settings.AttackRange - 10)
-		rangeLbl.Text = string.format("⚔ Range: %d", Settings.AttackRange)
-	end,
-	function()
-		Settings.AttackRange = math.min(300, Settings.AttackRange + 10)
-		rangeLbl.Text = string.format("⚔ Range: %d", Settings.AttackRange)
-	end)
-
-createToggleRow(seaPage, "BoatSpeed", nil, Settings.BoatSpeedEnabled, false, function(v) Settings.BoatSpeedEnabled = v end)
-
-local meterCard = Instance.new("Frame")
-meterCard.Size = UDim2.new(1, -4, 0, 74)
-meterCard.BackgroundColor3 = PALETTE.CardBg
-meterCard.ZIndex = 3
-meterCard.Parent = seaPage
-addGoldFrame(meterCard, 1.3, 8, 0.25)
-
-local speedMeterLabel = Instance.new("TextLabel")
-speedMeterLabel.Size = UDim2.new(1, -82, 0, 22)
-speedMeterLabel.Position = UDim2.new(0, 8, 0, 6)
-speedMeterLabel.BackgroundTransparency = 1
-speedMeterLabel.Text = "⛵ " .. string.format("Boat Speed: %d / %d", Settings.BoatSpeed, MAX_BOAT_SPEED)
-speedMeterLabel.TextColor3 = PALETTE.TextMain
-speedMeterLabel.Font = Enum.Font.Code
-speedMeterLabel.TextSize = 12
-speedMeterLabel.TextXAlignment = Enum.TextXAlignment.Left
-speedMeterLabel.ZIndex = 4
-speedMeterLabel.Parent = meterCard
-
-local boatSpeedInput = Instance.new("TextBox")
-boatSpeedInput.Size = UDim2.new(0, 64, 0, 22)
-boatSpeedInput.Position = UDim2.new(1, -72, 0, 6)
-boatSpeedInput.BackgroundColor3 = PALETTE.VoidBg
-boatSpeedInput.TextColor3 = PALETTE.Cyan
-boatSpeedInput.Font = Enum.Font.Code
-boatSpeedInput.TextSize = 12
-boatSpeedInput.Text = tostring(Settings.BoatSpeed)
-boatSpeedInput.ClearTextOnFocus = false
-boatSpeedInput.ZIndex = 4
-boatSpeedInput.Parent = meterCard
-addGoldFrame(boatSpeedInput, 1, 6, 0.35)
-
-local sliderHitbox = Instance.new("TextButton")
-sliderHitbox.Size = UDim2.new(1, -16, 0, 30)
-sliderHitbox.Position = UDim2.new(0, 8, 0, 34)
-sliderHitbox.BackgroundTransparency = 1
-sliderHitbox.Text = ""
-sliderHitbox.AutoButtonColor = false
-sliderHitbox.ZIndex = 4
-sliderHitbox.Parent = meterCard
-
-local meterBg = Instance.new("Frame")
-meterBg.Size = UDim2.new(1, 0, 0, 12)
-meterBg.Position = UDim2.new(0, 0, 0.5, -6)
-meterBg.BackgroundColor3 = Color3.fromRGB(28, 36, 44)
-meterBg.ZIndex = 4
-meterBg.Parent = sliderHitbox
-Instance.new("UICorner", meterBg).CornerRadius = UDim.new(1, 0)
-
-local meterFill = Instance.new("Frame")
-meterFill.Size = UDim2.new(Settings.BoatSpeed / MAX_BOAT_SPEED, 0, 1, 0)
-meterFill.BackgroundColor3 = PALETTE.Cyan
-meterFill.ZIndex = 5
-meterFill.Parent = meterBg
-Instance.new("UICorner", meterFill).CornerRadius = UDim.new(1, 0)
-
-sliderKnob = Instance.new("Frame")
-sliderKnob.Size = UDim2.new(0, 18, 0, 22)
-sliderKnob.AnchorPoint = Vector2.new(0.5, 0.5)
-sliderKnob.Position = UDim2.new(Settings.BoatSpeed / MAX_BOAT_SPEED, 0, 0.5, 0)
-sliderKnob.BackgroundColor3 = PALETTE.GoldBright
-sliderKnob.ZIndex = 6
-sliderKnob.Parent = meterBg
-Instance.new("UICorner", sliderKnob).CornerRadius = UDim.new(0, 5)
-
-local function setBoatSpeedValue(val)
-	local clamped = math.clamp(math.floor(val + 0.5), 0, MAX_BOAT_SPEED)
-	Settings.BoatSpeed = clamped
-	local fr = clamped / MAX_BOAT_SPEED
-	meterFill.Size = UDim2.new(fr, 0, 1, 0)
-	sliderKnob.Position = UDim2.new(fr, 0, 0.5, 0)
-	speedMeterLabel.Text = "⛵ " .. string.format("Boat Speed: %d / %d", clamped, MAX_BOAT_SPEED)
-	boatSpeedInput.Text = tostring(clamped)
-end
-
-local function setBoatSpeedFromRatio(ratio)
-	setBoatSpeedValue(math.clamp(ratio, 0, 1) * MAX_BOAT_SPEED)
-end
-
-boatSpeedInput.FocusLost:Connect(function()
-	local num = tonumber(boatSpeedInput.Text)
-	if num then setBoatSpeedValue(num)
-	else boatSpeedInput.Text = tostring(Settings.BoatSpeed) end
-end)
-
-local slidingSpeed = false
-local function updateSliderFromX(posX)
-	local absPos = meterBg.AbsolutePosition.X
-	local absSize = meterBg.AbsoluteSize.X
-	if absSize <= 0 then return end
-	setBoatSpeedFromRatio((posX - absPos) / absSize)
-end
-
-sliderHitbox.InputBegan:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-		slidingSpeed = true
-		updateSliderFromX(input.Position.X)
-	end
-end)
-
-UserInputService.InputChanged:Connect(function(input)
-	if slidingSpeed and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-		updateSliderFromX(input.Position.X)
-	end
-end)
-
-UserInputService.InputEnded:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-		slidingSpeed = false
-	end
-end)
-
-local function applyLanguage()
-	Title.Font = getFont()
-	Title.TextXAlignment = (Settings.Lang == "AR") and Enum.TextXAlignment.Right or Enum.TextXAlignment.Left
-	Title.Text = "👻 " .. getText("Title")
-	LangBtn.Text = getText("LangBtn")
-	refreshTabs()
-	for _, fn in ipairs(refreshUIList) do fn() end
-	refreshQuickCamBox()
-	if Settings.PlayerESP then updatePlayerESP() end
-end
-
-LangBtn.MouseButton1Click:Connect(function()
-	Settings.Lang = (Settings.Lang == "EN") and "AR" or "EN"
-	applyLanguage()
-end)
-
-applyLanguage()
-setMenuVisible(true)
+		Settings.AttackDelay = math.min(0.50, tonu
