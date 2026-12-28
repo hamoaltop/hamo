@@ -869,7 +869,7 @@ ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.Parent = parentGui
 
--- ==== خط الإيم بوت (رفيع 1px) ====
+-- ==== خط الإيم بوت (رفيع 1px — من جسمك إلى جسم العدو) ====
 local TracerLine = Instance.new("Frame")
 TracerLine.Name = "HamoTracer"
 TracerLine.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -1040,6 +1040,7 @@ ColorBar.ZIndex = 3
 ColorBar.Parent = MainFrame
 
 local sliderKnob = nil
+local qTitle = nil
 
 local function applyTheme(theme)
 	PALETTE.Gold = theme.base
@@ -1194,7 +1195,7 @@ QuickCamBox.Active = true
 QuickCamBox.Parent = ScreenGui
 local qcs = addGoldFrame(QuickCamBox, 1.6, 8, 0.15)
 
-local qTitle = Instance.new("TextLabel")
+qTitle = Instance.new("TextLabel")
 qTitle.Size = UDim2.new(1, -8, 0, 20)
 qTitle.Position = UDim2.new(0, 4, 0, 5)
 qTitle.BackgroundTransparency = 1
@@ -1622,4 +1623,4 @@ delayLbl = makeStepper(attackPage, string.format("⚔ Delay: %.2fs", Settings.At
 		delayLbl.Text = string.format("⚔ Delay: %.2fs", Settings.AttackDelay)
 	end,
 	function()
-		Settings.AttackDelay = math.min(0.50, tonu
+		Setti
