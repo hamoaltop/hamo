@@ -49,7 +49,7 @@ local Settings = {
 	FruitESP = false,
 	AimbotShowBox = false,
 	AimbotEnabled = false,
-	MaxAimDist = 250,
+	MaxAimDist = 800,
 	AntiLagUsed = false,
 	ActiveTab = "PVP",
 
@@ -139,7 +139,6 @@ if parentGui:FindFirstChild("HamoHubGui") then
 	parentGui.HamoHubGui:Destroy()
 end
 
--- ===== سحب عالمي محسّن (UserInputService — يعمل مع ScreenGui) =====
 local function makeDraggable(guiObject, onClick, threshold)
 	threshold = threshold or 4
 	local dragging = false
@@ -193,7 +192,6 @@ local function makeDraggable(guiObject, onClick, threshold)
 	end)
 end
 
--- ===== 1) منصة الماء =====
 local WATER_SURFACE_Y = -1.8
 local WATER_THICKNESS = 12
 local WATER_SIZE = 60
@@ -291,16 +289,36 @@ local function getClosestPlayerTarget()
 end
 
 local lastTargetScan = 0
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Exclude
 
 RunService.RenderStepped:Connect(function()
 	local char = LocalPlayer.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart")
 	Camera = Workspace.CurrentCamera
 
-	if hum then
+	if hum and root then
 		if Settings.SpeedEnabled then
-			local spd = ALLOWED_SPEEDS[Settings.SpeedValue] and Settings.SpeedValue or 100
-			hum.WalkSpeed = spd
+			local desired = ALLOWED_SPEEDS[Settings.SpeedValue] and Settings.SpeedValue or 100
+
+			rayParams.FilterDescendantsInstances = { char, waterPart }
+			local dir = hum.MoveDirection
+			local blocked = false
+			if dir.Magnitude > 0.05 then
+				local hit = Workspace:Raycast(root.Position, dir.Unit * 2.5, rayParams)
+				if hit and hit.Distance < 1.9 then
+					blocked = true
+				end
+			end
+
+			if blocked then
+				hum.WalkSpeed = 16
+				local v = root.AssemblyLinearVelocity
+				root.AssemblyLinearVelocity = Vector3.new(0, v.Y, 0)
+			else
+				hum.WalkSpeed = desired
+			end
 		end
 		if Settings.JumpEnabled then
 			local jmp = ALLOWED_JUMPS[Settings.JumpValue] and Settings.JumpValue or 100
@@ -774,7 +792,6 @@ Players.PlayerRemoving:Connect(function(plr)
 	end
 end)
 
--- ===== الواجهة =====
 local PALETTE = {
 	VoidBg     = Color3.fromRGB(11, 18, 24),
 	CardBg     = Color3.fromRGB(16, 26, 34),
@@ -788,6 +805,21 @@ local PALETTE = {
 	TextMain   = Color3.fromRGB(228, 238, 244),
 	TextMuted  = Color3.fromRGB(148, 172, 186),
 }
+
+local THEMES = {
+	{ name = "Gold",   base = Color3.fromRGB(198,156,86),  bright = Color3.fromRGB(238,204,132), dark = Color3.fromRGB(122,88,42) },
+	{ name = "Cyan",   base = Color3.fromRGB(56,218,255),  bright = Color3.fromRGB(170,240,255), dark = Color3.fromRGB(18,110,150) },
+	{ name = "Red",    base = Color3.fromRGB(255,66,92),   bright = Color3.fromRGB(255,150,165), dark = Color3.fromRGB(140,22,42) },
+	{ name = "Pink",   base = Color3.fromRGB(255,105,180), bright = Color3.fromRGB(255,180,215), dark = Color3.fromRGB(150,45,100) },
+	{ name = "Purple", base = Color3.fromRGB(168,110,255), bright = Color3.fromRGB(215,185,255), dark = Color3.fromRGB(90,50,150) },
+	{ name = "Blue",   base = Color3.fromRGB(80,140,255),  bright = Color3.fromRGB(170,200,255), dark = Color3.fromRGB(40,80,160) },
+	{ name = "Green",  base = Color3.fromRGB(80,220,130),  bright = Color3.fromRGB(170,255,200), dark = Color3.fromRGB(35,120,70) },
+	{ name = "Orange", base = Color3.fromRGB(255,150,60),  bright = Color3.fromRGB(255,205,150), dark = Color3.fromRGB(150,80,25) },
+	{ name = "White",  base = Color3.fromRGB(220,228,235), bright = Color3.fromRGB(255,255,255), dark = Color3.fromRGB(140,150,160) },
+	{ name = "Yellow", base = Color3.fromRGB(255,225,70),  bright = Color3.fromRGB(255,245,170), dark = Color3.fromRGB(160,135,30) },
+}
+
+local themeTargets = {}
 
 local function addGoldFrame(inst, thickness, cornerRadius, transparency)
 	local corner = Instance.new("UICorner")
@@ -809,6 +841,8 @@ local function addGoldFrame(inst, thickness, cornerRadius, transparency)
 	})
 	grad.Rotation = 90
 	grad.Parent = stroke
+
+	table.insert(themeTargets, { stroke = stroke, grad = grad })
 	return stroke
 end
 
@@ -832,7 +866,57 @@ ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.Parent = parentGui
 
--- ==== أيقونة hamo👻 (قابلة للسحب الحقيقي) ====
+-- ==== خط الإيم بوت (Tracer) رفيع أصفر ====
+local TracerLine = Instance.new("Frame")
+TracerLine.Name = "HamoTracer"
+TracerLine.AnchorPoint = Vector2.new(0.5, 0.5)
+TracerLine.BackgroundColor3 = Color3.fromRGB(255, 255, 0)
+TracerLine.BackgroundTransparency = 0.05
+TracerLine.BorderSizePixel = 0
+TracerLine.Size = UDim2.new(0, 1, 0, 2)
+TracerLine.Visible = false
+TracerLine.ZIndex = 999
+TracerLine.Active = false
+TracerLine.Parent = ScreenGui
+
+local function updateTracer()
+	if not isZezAimActive() or not currentTargetPart or not currentTargetPart.Parent then
+		TracerLine.Visible = false
+		return
+	end
+	local cam = Workspace.CurrentCamera
+	if not cam then
+		TracerLine.Visible = false
+		return
+	end
+
+	local screenPos, onScreen = cam:WorldToViewportPoint(currentTargetPart.Position)
+	if not onScreen then
+		TracerLine.Visible = false
+		return
+	end
+
+	local vp = cam.ViewportSize
+	local origin = Vector2.new(vp.X * 0.5, vp.Y)       -- أسفل منتصف الشاشة
+	local target = Vector2.new(screenPos.X, screenPos.Y)
+	local delta = target - origin
+	local length = delta.Magnitude
+	if length < 2 then
+		TracerLine.Visible = false
+		return
+	end
+
+	local angle = math.deg(math.atan2(delta.Y, delta.X))
+	local mid = (origin + target) * 0.5
+
+	TracerLine.Visible = true
+	TracerLine.Position = UDim2.new(0, mid.X, 0, mid.Y)
+	TracerLine.Size = UDim2.new(0, length, 0, 2)
+	TracerLine.Rotation = angle
+end
+
+RunService.RenderStepped:Connect(updateTracer)
+
 local ToggleSquare = Instance.new("ImageButton")
 ToggleSquare.Name = "HamoToggleIcon"
 ToggleSquare.Size = UDim2.new(0, 64, 0, 64)
@@ -852,7 +936,6 @@ ToggleLabel.BackgroundTransparency = 1
 ToggleLabel.TextColor3 = PALETTE.GoldBright
 ToggleLabel.Font = Enum.Font.GothamBlack
 ToggleLabel.TextSize = 12
-ToggleLabel.TextScaled = false
 ToggleLabel.Text = "hamo👻"
 ToggleLabel.TextStrokeTransparency = 0.3
 ToggleLabel.TextStrokeColor3 = PALETTE.Cyan
@@ -938,9 +1021,79 @@ task.spawn(function()
 	end
 end)
 
+local ColorBar = Instance.new("Frame")
+ColorBar.Name = "ColorBar"
+ColorBar.Size = UDim2.new(1, -20, 0, 18)
+ColorBar.Position = UDim2.new(0, 10, 0, 62)
+ColorBar.BackgroundTransparency = 1
+ColorBar.ZIndex = 3
+ColorBar.Parent = MainFrame
+
+local sliderKnob = nil
+
+local function applyTheme(theme)
+	PALETTE.Gold = theme.base
+	PALETTE.GoldBright = theme.bright
+	for _, t in ipairs(themeTargets) do
+		if t.stroke and t.stroke.Parent then
+			t.stroke.Color = theme.base
+			if t.grad and t.grad.Parent then
+				t.grad.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, theme.bright),
+					ColorSequenceKeypoint.new(0.5, theme.base),
+					ColorSequenceKeypoint.new(1, theme.dark),
+				})
+			end
+		end
+	end
+	accentGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, theme.base),
+		ColorSequenceKeypoint.new(0.5, PALETTE.Cyan),
+		ColorSequenceKeypoint.new(1, theme.base),
+	})
+	Title.TextColor3 = theme.bright
+	ToggleLabel.TextColor3 = theme.bright
+	if qTitle and qTitle.Parent then
+		qTitle.TextColor3 = theme.bright
+	end
+	if sliderKnob and sliderKnob.Parent then
+		sliderKnob.BackgroundColor3 = theme.bright
+	end
+end
+
+local dotButtons = {}
+for i, theme in ipairs(THEMES) do
+	local dot = Instance.new("TextButton")
+	dot.Size = UDim2.new(0, 16, 0, 16)
+	dot.Position = UDim2.new(0, (i - 1) * 20, 0.5, -8)
+	dot.BackgroundColor3 = theme.base
+	dot.Text = ""
+	dot.AutoButtonColor = false
+	dot.ZIndex = 4
+	dot.Parent = ColorBar
+	Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+
+	local st = Instance.new("UIStroke")
+	st.Color = theme.bright
+	st.Thickness = 1.2
+	st.Transparency = 0.35
+	st.Parent = dot
+
+	table.insert(dotButtons, { dot = dot, stroke = st, theme = theme })
+
+	dot.MouseButton1Click:Connect(function()
+		applyTheme(theme)
+		pulse(dot, UDim2.new(0, 16, 0, 16), UDim2.new(0, 22, 0, 22), 0.18)
+		for _, d in ipairs(dotButtons) do
+			d.stroke.Transparency = (d.theme == theme) and 0 or 0.5
+			d.stroke.Thickness = (d.theme == theme) and 1.8 or 1.2
+		end
+	end)
+end
+
 local TabBar = Instance.new("Frame")
-TabBar.Size = UDim2.new(1, -20, 0, 32)
-TabBar.Position = UDim2.new(0, 10, 0, 62)
+TabBar.Size = UDim2.new(1, -20, 0, 30)
+TabBar.Position = UDim2.new(0, 10, 0, 84)
 TabBar.BackgroundTransparency = 1
 TabBar.ZIndex = 2
 TabBar.Parent = MainFrame
@@ -966,8 +1119,8 @@ local tabSeaBtn, tabSeaStroke   = makeTabBtn(getText("TabSea"), 0.67, 0.33)
 
 local function makePage()
 	local sf = Instance.new("ScrollingFrame")
-	sf.Size = UDim2.new(1, -20, 1, -106)
-	sf.Position = UDim2.new(0, 10, 0, 100)
+	sf.Size = UDim2.new(1, -20, 1, -126)
+	sf.Position = UDim2.new(0, 10, 0, 120)
 	sf.BackgroundTransparency = 1
 	sf.ScrollBarThickness = 4
 	sf.ScrollBarImageColor3 = PALETTE.Cyan
@@ -1001,7 +1154,7 @@ local function refreshTabs()
 		st.Color = active and PALETTE.Cyan or PALETTE.Gold
 		st.Transparency = active and 0.15 or 0.55
 		if active then
-			pulse(btn, btn.Size, UDim2.new(btn.Size.X.Scale, btn.Size.X.Offset, 0, 34), 0.22)
+			pulse(btn, btn.Size, UDim2.new(btn.Size.X.Scale, btn.Size.X.Offset, 0, 32), 0.22)
 		end
 	end
 
@@ -1018,7 +1171,6 @@ tabMainBtn.MouseButton1Click:Connect(function() Settings.ActiveTab = "PVP"; refr
 tabAtkBtn.MouseButton1Click:Connect(function() Settings.ActiveTab = "FAST_ATK"; refreshTabs() end)
 tabSeaBtn.MouseButton1Click:Connect(function() Settings.ActiveTab = "THE_SEA"; refreshTabs() end)
 
--- ==== مربع الإيم بوت الصغير (قابل للسحب الحقيقي) ====
 local QuickCamBox = Instance.new("TextButton")
 QuickCamBox.Name = "HamoQuickAimBox"
 QuickCamBox.Size = UDim2.new(0, 96, 0, 58)
@@ -1064,7 +1216,6 @@ end
 local refreshUIList = {}
 local syncCamUI = nil
 
--- السحب الحقيقي للمربع + ضغطة قصيرة = تبديل
 makeDraggable(QuickCamBox, function()
 	Settings.AimbotEnabled = not Settings.AimbotEnabled
 	refreshQuickCamBox()
@@ -1099,7 +1250,6 @@ local function setMenuVisible(open)
 	end
 end
 
--- أيقونة hamo👻 — قابلة للسحب
 makeDraggable(ToggleSquare, function()
 	setMenuVisible(not isMenuOpen)
 end, 6)
@@ -1293,7 +1443,7 @@ local function makeStepper(parent, labelText, onMinus, onPlus)
 	lbl.Size = UDim2.new(1, -96, 1, 0)
 	lbl.Position = UDim2.new(0, 10, 0, 0)
 	lbl.BackgroundTransparency = 1
-	lbl.Text = "⚔ " .. labelText
+	lbl.Text = labelText
 	lbl.TextColor3 = PALETTE.TextMain
 	lbl.Font = Enum.Font.Code
 	lbl.TextSize = 12
@@ -1330,7 +1480,6 @@ local function makeStepper(parent, labelText, onMinus, onPlus)
 	return lbl
 end
 
--- ===== صفحة PVP =====
 local function restoreSpeed()
 	local char = LocalPlayer.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -1411,13 +1560,23 @@ local paintAimHubRow = createToggleRow(mainPage, "Aimbot", nil, Settings.AimbotS
 	refreshQuickCamBox()
 end, nil, function() return Settings.AimbotShowBox end)
 
+local aimDistLbl
+aimDistLbl = makeStepper(mainPage, "🎯 Aim Dist: " .. Settings.MaxAimDist,
+	function()
+		Settings.MaxAimDist = math.max(50, Settings.MaxAimDist - 50)
+		aimDistLbl.Text = "🎯 Aim Dist: " .. Settings.MaxAimDist
+	end,
+	function()
+		Settings.MaxAimDist = math.min(1500, Settings.MaxAimDist + 50)
+		aimDistLbl.Text = "🎯 Aim Dist: " .. Settings.MaxAimDist
+	end)
+
 syncCamUI = function()
 	paintAimHubRow()
 	refreshQuickCamBox()
 	for _, fn in ipairs(refreshUIList) do fn() end
 end
 
--- ===== صفحة فاست اتاك =====
 local atkInfo = Instance.new("TextLabel")
 atkInfo.Size = UDim2.new(1, -4, 0, 24)
 atkInfo.BackgroundTransparency = 1
@@ -1438,28 +1597,27 @@ createToggleRow(attackPage, "AutoProximity", nil, Settings.AutoProximity, false,
 createToggleRow(attackPage, "AutoFace", nil, Settings.AutoFace, false, function(v) Settings.AutoFace = v end)
 
 local delayLbl
-delayLbl = makeStepper(attackPage, string.format("Delay: %.2fs", Settings.AttackDelay),
+delayLbl = makeStepper(attackPage, string.format("⚔ Delay: %.2fs", Settings.AttackDelay),
 	function()
 		Settings.AttackDelay = math.max(0.02, tonumber(string.format("%.2f", Settings.AttackDelay - 0.02)))
-		delayLbl.Text = "⚔ " .. string.format("Delay: %.2fs", Settings.AttackDelay)
+		delayLbl.Text = string.format("⚔ Delay: %.2fs", Settings.AttackDelay)
 	end,
 	function()
 		Settings.AttackDelay = math.min(0.50, tonumber(string.format("%.2f", Settings.AttackDelay + 0.02)))
-		delayLbl.Text = "⚔ " .. string.format("Delay: %.2fs", Settings.AttackDelay)
+		delayLbl.Text = string.format("⚔ Delay: %.2fs", Settings.AttackDelay)
 	end)
 
 local rangeLbl
-rangeLbl = makeStepper(attackPage, string.format("Range: %d", Settings.AttackRange),
+rangeLbl = makeStepper(attackPage, string.format("⚔ Range: %d", Settings.AttackRange),
 	function()
 		Settings.AttackRange = math.max(10, Settings.AttackRange - 10)
-		rangeLbl.Text = "⚔ " .. string.format("Range: %d", Settings.AttackRange)
+		rangeLbl.Text = string.format("⚔ Range: %d", Settings.AttackRange)
 	end,
 	function()
 		Settings.AttackRange = math.min(300, Settings.AttackRange + 10)
-		rangeLbl.Text = "⚔ " .. string.format("Range: %d", Settings.AttackRange)
+		rangeLbl.Text = string.format("⚔ Range: %d", Settings.AttackRange)
 	end)
 
--- ===== صفحة البحر =====
 createToggleRow(seaPage, "BoatSpeed", nil, Settings.BoatSpeedEnabled, false, function(v) Settings.BoatSpeedEnabled = v end)
 
 local meterCard = Instance.new("Frame")
@@ -1518,7 +1676,7 @@ meterFill.ZIndex = 5
 meterFill.Parent = meterBg
 Instance.new("UICorner", meterFill).CornerRadius = UDim.new(1, 0)
 
-local sliderKnob = Instance.new("Frame")
+sliderKnob = Instance.new("Frame")
 sliderKnob.Size = UDim2.new(0, 18, 0, 22)
 sliderKnob.AnchorPoint = Vector2.new(0.5, 0.5)
 sliderKnob.Position = UDim2.new(Settings.BoatSpeed / MAX_BOAT_SPEED, 0, 0.5, 0)
