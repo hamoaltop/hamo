@@ -15,8 +15,10 @@ pcall(function()
 end)
 
 local MAX_BOAT_SPEED = 500
-local SPEED_PRESETS = { 100, 300, 500 }
-local JUMP_PRESETS = { 100, 300, 500 }
+local SPEED_PRESETS = { 100, 200, 300 }
+local ALLOWED_SPEEDS = { [100] = true, [200] = true, [300] = true }
+local JUMP_PRESETS = { 100, 200, 300 }
+local ALLOWED_JUMPS = { [100] = true, [200] = true, [300] = true }
 
 local ICON_ASSET_ID = "rbxassetid://0" -- ضع Asset ID للأيقونة المرفوعة هنا
 local BG_MAP_ASSET_ID = "rbxassetid://0" -- اختياري: Asset ID لخلفية الخريطة
@@ -30,14 +32,13 @@ local Settings = {
 	WaterWalk = true,
 	PlayerESP = false,
 	FruitESP = false,
-	CameraAimbot = false,
-	CameraAimQuickEnabled = true,
-	CameraAimSpeed = 28,
+	AimbotShowBox = false,
+	AimbotEnabled = false,
 	MaxAimDist = 250,
 	AntiLagUsed = false,
 	ActiveTab = "PVP",
 
-	-- ZEZ Aimbot + Silent Aim (360)
+	-- ZEZ Silent Aim (360) فقط (بدون تحريك كاميرا)
 	SilentAim = true,
 	TeamCheck = false,
 	Smoothness = 0.25,
@@ -68,10 +69,7 @@ local Texts = {
 		Jump = "JUMP",
 		PlayerESP = "ESP_PLAYERS",
 		FruitESP = "ESP_FRUITS",
-		CamAim = "CAM_LOCK",
-		SilentAim = "SILENT_360",
-		TeamCheck = "TEAM_CHECK",
-		TargetPart = "TARGET_PART",
+		Aimbot = "AIMBOT",
 		TabMain = "PVP",
 		TabAttack = "FAST ATK",
 		TabSea = "THE SEA",
@@ -80,7 +78,7 @@ local Texts = {
 		AutoProximity = "AUTO_PROX",
 		AutoFace = "AUTO_FACE_NPC",
 		BoatSpeed = "BOAT_SPEED",
-		QuickCamTitle = "AIMBOT",
+		QuickAimTitle = "AIMBOT",
 		On = "ON",
 		Off = "OFF"
 	},
@@ -94,10 +92,7 @@ local Texts = {
 		Jump = "القفز",
 		PlayerESP = "كشف اللاعبين",
 		FruitESP = "كشف الفواكه",
-		CamAim = "قفل الكاميرا",
-		SilentAim = "سايلنت 360",
-		TeamCheck = "فحص الفريق",
-		TargetPart = "نقطة الهدف",
+		Aimbot = "ايم بوت",
 		TabMain = "PVP",
 		TabAttack = "فاست اتاك",
 		TabSea = "البحر",
@@ -106,7 +101,7 @@ local Texts = {
 		AutoProximity = "تفعيل عند القرب",
 		AutoFace = "توجيه للـ NPC",
 		BoatSpeed = "سرعة القارب",
-		QuickCamTitle = "إيم بوت",
+		QuickAimTitle = "ايم بوت",
 		On = "مفعّل",
 		Off = "مقفول"
 	}
@@ -224,11 +219,11 @@ local function getBodyAimPart(character)
 		or character:FindFirstChild("Head")
 end
 
--- أقرب لاعب حيّ (360 درجة + TeamCheck + TargetPart)
+-- ===== إيم بوت ZEZ (ربط الأسماء فقط) =====
 local currentTargetPart = nil
 
-local function isAimbotActive()
-	return Settings.CameraAimbot and Settings.CameraAimQuickEnabled
+local function isZezAimActive()
+	return Settings.AimbotShowBox and Settings.AimbotEnabled
 end
 
 local function getClosestPlayerTarget()
@@ -236,47 +231,46 @@ local function getClosestPlayerTarget()
 	local myRoot = char and char:FindFirstChild("HumanoidRootPart")
 	if not myRoot then return nil end
 
-	local closestAimPart = nil
-	local shortestDist = math.huge
+	local closestPart = nil
+	local shortestDist = Settings.MaxAimDist
 
 	for _, plr in ipairs(Players:GetPlayers()) do
 		if plr ~= LocalPlayer and plr.Character then
 			if Settings.TeamCheck and plr.Team == LocalPlayer.Team then
 				continue
 			end
-			local tHum = plr.Character:FindFirstChildOfClass("Humanoid")
-			local tRoot = plr.Character:FindFirstChild("HumanoidRootPart")
-			if tHum and tHum.Health > 0 and tRoot then
-				local aimPart = plr.Character:FindFirstChild(Settings.TargetPart)
-					or getBodyAimPart(plr.Character)
-				if aimPart then
-					local dist = (myRoot.Position - aimPart.Position).Magnitude
-					if dist <= Settings.MaxAimDist and dist < shortestDist then
-						shortestDist = dist
-						closestAimPart = aimPart
-					end
+			local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+			local part = plr.Character:FindFirstChild(Settings.TargetPart)
+				or plr.Character:FindFirstChild("HumanoidRootPart")
+			if hum and hum.Health > 0 and part then
+				local dist = (myRoot.Position - part.Position).Magnitude
+				if dist < shortestDist then
+					shortestDist = dist
+					closestPart = part
 				end
 			end
 		end
 	end
-	return closestAimPart
+	return closestPart
 end
 
--- ===== السرعة + القفز + كاميرا الإيم (ZEZ) =====
+-- ===== السرعة + القفز + تحديث هدف ZEZ (بدون تحريك كاميرا) =====
 local lastTargetScan = 0
 
-RunService.RenderStepped:Connect(function(dt)
+RunService.RenderStepped:Connect(function()
 	local char = LocalPlayer.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	Camera = Workspace.CurrentCamera
 
 	if hum then
 		if Settings.SpeedEnabled then
-			hum.WalkSpeed = tonumber(Settings.SpeedValue) or 100
+			local spd = ALLOWED_SPEEDS[Settings.SpeedValue] and Settings.SpeedValue or 100
+			hum.WalkSpeed = spd
 		end
 		if Settings.JumpEnabled then
+			local jmp = ALLOWED_JUMPS[Settings.JumpValue] and Settings.JumpValue or 100
 			hum.UseJumpPower = true
-			hum.JumpPower = tonumber(Settings.JumpValue) or 100
+			hum.JumpPower = jmp
 		end
 	end
 
@@ -285,20 +279,12 @@ RunService.RenderStepped:Connect(function(dt)
 		currentTargetPart = getClosestPlayerTarget()
 	end
 
-	local aimPart = currentTargetPart
-	if aimPart and not aimPart.Parent then
+	if currentTargetPart and not currentTargetPart.Parent then
 		currentTargetPart = nil
-		aimPart = nil
-	end
-
-	if isAimbotActive() and Camera and aimPart then
-		local alpha = math.clamp(Settings.Smoothness * (dt * 60), 0, 1)
-		local targetCF = CFrame.new(Camera.CFrame.Position, aimPart.Position)
-		Camera.CFrame = Camera.CFrame:Lerp(targetCF, alpha)
 	end
 end)
 
--- توجيه الرمي/الريموتات للهدف (Silent Aim 360 من ZEZ - مرتبط بمربع الإيم بوت)
+-- توجيه الرمي/الريموتات للهدف (ZEZ Silent Aim 360)
 do
 	local function isNoiseRemote(self)
 		local n = self.Name
@@ -314,7 +300,7 @@ do
 		oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
 			local method = getnamecallmethod()
 
-			if isAimbotActive() and Settings.SilentAim and currentTargetPart and currentTargetPart.Parent then
+			if isZezAimActive() and Settings.SilentAim and currentTargetPart and currentTargetPart.Parent then
 				local targetPos = currentTargetPart.Position
 
 				if (method == "FireServer" or method == "InvokeServer") and not isNoiseRemote(self) then
@@ -767,7 +753,7 @@ Players.PlayerRemoving:Connect(function(plr)
 	end
 end)
 
--- ===== الواجهة (ستايل HAMO البحري الذهبي/السماوي) =====[span_0](start_span)[span_0](end_span)[span_1](start_span)[span_1](end_span)
+-- ===== الواجهة (ستايل HAMO البحري الذهبي/السماوي) =====
 local PALETTE = {
 	VoidBg     = Color3.fromRGB(11, 18, 24),
 	CardBg     = Color3.fromRGB(16, 26, 34),
@@ -845,7 +831,7 @@ MainFrame.Visible = false
 MainFrame.Active = true
 MainFrame.Draggable = true
 MainFrame.Parent = ScreenGui
-local fs = addGoldFrame(MainFrame, 2.2, 12, 0.08)
+addGoldFrame(MainFrame, 2.2, 12, 0.08)
 
 local BgMap = Instance.new("ImageLabel")
 BgMap.Size = UDim2.new(1, 0, 1, 0)
@@ -970,9 +956,9 @@ tabMainBtn.MouseButton1Click:Connect(function() Settings.ActiveTab = "PVP"; refr
 tabAtkBtn.MouseButton1Click:Connect(function() Settings.ActiveTab = "FAST_ATK"; refreshTabs() end)
 tabSeaBtn.MouseButton1Click:Connect(function() Settings.ActiveTab = "THE_SEA"; refreshTabs() end)
 
--- مربع تشغيل/قفل صغير قابل للسحب للإيم بوت (كل أنواعه)
+-- مربع تشغيل/قفل صغير قابل للسحب لإظهار/إخفاء وتشغيل/قفل الإيم بوت مباشرة من الشاشة
 local QuickCamBox = Instance.new("TextButton")
-QuickCamBox.Name = "HamoQuickCamBox"
+QuickCamBox.Name = "HamoQuickAimBox"
 QuickCamBox.Size = UDim2.new(0, 96, 0, 58)
 QuickCamBox.Position = UDim2.new(0.84, 0, 0.36, 0)
 QuickCamBox.BackgroundColor3 = PALETTE.VoidBg
@@ -1002,10 +988,10 @@ qState.ZIndex = 31
 qState.Parent = QuickCamBox
 
 local function refreshQuickCamBox()
-	QuickCamBox.Visible = Settings.CameraAimbot
+	QuickCamBox.Visible = Settings.AimbotShowBox
 	qTitle.Font = getFont()
-	qTitle.Text = getText("QuickCamTitle")
-	local on = Settings.CameraAimQuickEnabled
+	qTitle.Text = getText("QuickAimTitle")
+	local on = Settings.AimbotEnabled
 	qState.Text = on and getText("On") or getText("Off")
 	qState.TextColor3 = on and PALETTE.Cyan or Color3.fromRGB(255, 75, 105)
 	QuickCamBox.BackgroundColor3 = on and PALETTE.CardActive or Color3.fromRGB(26, 12, 16)
@@ -1016,7 +1002,7 @@ local refreshUIList = {}
 local syncCamUI = nil
 
 makeDraggable(QuickCamBox, function()
-	Settings.CameraAimQuickEnabled = not Settings.CameraAimQuickEnabled
+	Settings.AimbotEnabled = not Settings.AimbotEnabled
 	refreshQuickCamBox()
 	if syncCamUI then syncCamUI() end
 end)
@@ -1253,7 +1239,7 @@ local function makeStepper(parent, labelText, onMinus, onPlus)
 	return lbl
 end
 
--- ===== صفحة PVP (السرعة + القفز + ESP اللاعبين + ESP الفواكه + الوقوف على الماء + إيم بوت بجميع أنواعه) =====
+-- ===== صفحة PVP =====
 local function restoreSpeed()
 	local char = LocalPlayer.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -1269,86 +1255,85 @@ local function restoreJump()
 	end
 end
 
-local paintSpeedRow, speedBox = createToggleRow(mainPage, "Speed", Settings.SpeedValue, Settings.SpeedEnabled, true,
+local paintSpeedRow, speedBox
+local paintJumpRow, jumpBox
+local paintSpeedPresets, paintJumpPresets
+
+local function syncMoveValues(val)
+	Settings.SpeedValue = val
+	Settings.JumpValue = val
+	if speedBox then speedBox.Text = tostring(val) end
+	if jumpBox then jumpBox.Text = tostring(val) end
+	if paintSpeedRow then paintSpeedRow() end
+	if paintJumpRow then paintJumpRow() end
+	if paintSpeedPresets then paintSpeedPresets() end
+	if paintJumpPresets then paintJumpPresets() end
+end
+
+paintSpeedRow, speedBox = createToggleRow(mainPage, "Speed", Settings.SpeedValue, Settings.SpeedEnabled, true,
 	function(v)
 		Settings.SpeedEnabled = v
 		if not v then restoreSpeed() end
 	end,
-	function(n) Settings.SpeedValue = n end)
-
-local paintSpeedPresets = createPresetRow(mainPage, SPEED_PRESETS,
-	function() return Settings.SpeedValue end,
-	function(val)
-		Settings.SpeedValue = val
-		Settings.SpeedEnabled = true
-		if speedBox then speedBox.Text = tostring(val) end
-		paintSpeedRow()
-		paintSpeedPresets()
+	function(n)
+		if ALLOWED_SPEEDS[n] then
+			syncMoveValues(n)
+		elseif speedBox then
+			speedBox.Text = tostring(Settings.SpeedValue)
+		end
 	end)
 
-local paintJumpRow, jumpBox = createToggleRow(mainPage, "Jump", Settings.JumpValue, Settings.JumpEnabled, true,
+paintSpeedPresets = createPresetRow(mainPage, SPEED_PRESETS,
+	function() return Settings.SpeedValue end,
+	function(val)
+		Settings.SpeedEnabled = true
+		syncMoveValues(val)
+	end)
+
+paintJumpRow, jumpBox = createToggleRow(mainPage, "Jump", Settings.JumpValue, Settings.JumpEnabled, true,
 	function(v)
 		Settings.JumpEnabled = v
 		if not v then restoreJump() end
 	end,
-	function(n) Settings.JumpValue = n end)
+	function(n)
+		if ALLOWED_JUMPS[n] then
+			syncMoveValues(n)
+		elseif jumpBox then
+			jumpBox.Text = tostring(Settings.JumpValue)
+		end
+	end)
 
-local paintJumpPresets = createPresetRow(mainPage, JUMP_PRESETS,
+paintJumpPresets = createPresetRow(mainPage, JUMP_PRESETS,
 	function() return Settings.JumpValue end,
 	function(val)
-		Settings.JumpValue = val
 		Settings.JumpEnabled = true
-		if jumpBox then jumpBox.Text = tostring(val) end
-		paintJumpRow()
-		paintJumpPresets()
+		syncMoveValues(val)
 	end)
 
 createToggleRow(mainPage, "PlayerESP", nil, Settings.PlayerESP, false, function(v) Settings.PlayerESP = v; updatePlayerESP() end)
 createToggleRow(mainPage, "FruitESP", nil, Settings.FruitESP, false, function(v) setFruitESP(v) end)
 createToggleRow(mainPage, "WaterWalk", nil, Settings.WaterWalk, false, function(v) Settings.WaterWalk = v end)
 
--- الإيم بوت بجميع أنواعه (مربع تشغيل/قفل + Silent 360 + Cam Lock + Team Check + Target Part + Max Dist + Smooth)
-local paintAimHubRow = createToggleRow(mainPage, "QuickCamTitle", nil, Settings.CameraAimbot, false, function(v)
-	Settings.CameraAimbot = v
-	if v then Settings.CameraAimQuickEnabled = true end
-	refreshQuickCamBox()
-end, nil, function() return Settings.CameraAimbot end)
-
-createToggleRow(mainPage, "SilentAim", nil, Settings.SilentAim, false, function(v) Settings.SilentAim = v end, nil, function() return Settings.SilentAim end)
-createToggleRow(mainPage, "CamAim", nil, Settings.CameraAimQuickEnabled, false, function(v)
-	Settings.CameraAimQuickEnabled = v
-	refreshQuickCamBox()
-end, nil, function() return Settings.CameraAimQuickEnabled end)
-createToggleRow(mainPage, "TeamCheck", nil, Settings.TeamCheck, false, function(v) Settings.TeamCheck = v end, nil, function() return Settings.TeamCheck end)
-
-createToggleRow(mainPage, "TargetPart", nil, false, false, function()
-	Settings.TargetPart = (Settings.TargetPart == "Head") and "HumanoidRootPart" or "Head"
-end, nil, function() return Settings.TargetPart == "HumanoidRootPart" end, function(label)
-	local p = (Settings.TargetPart == "Head") and "Head" or "Body"
-	return label .. ": " .. p
+createToggleRow(mainPage, "AntiLag", nil, Settings.AntiLagUsed, false, function(v)
+	if v then
+		applyAntiLag()
+	else
+		Settings.AntiLagUsed = false
+	end
+end, nil, function() return Settings.AntiLagUsed end, function(label, state)
+	return state and getText("AntiLagDone") or label
 end)
 
-local distLbl
-distLbl = makeStepper(mainPage, "Max Dist: " .. Settings.MaxAimDist,
-	function()
-		Settings.MaxAimDist = math.max(50, Settings.MaxAimDist - 50)
-		distLbl.Text = "Max Dist: " .. Settings.MaxAimDist
-	end,
-	function()
-		Settings.MaxAimDist = math.min(1000, Settings.MaxAimDist + 50)
-		distLbl.Text = "Max Dist: " .. Settings.MaxAimDist
-	end)
-
-local smoothLbl
-smoothLbl = makeStepper(mainPage, string.format("Smooth: %.2f", Settings.Smoothness),
-	function()
-		Settings.Smoothness = math.max(0.05, tonumber(string.format("%.2f", Settings.Smoothness - 0.05)))
-		smoothLbl.Text = string.format("Smooth: %.2f", Settings.Smoothness)
-	end,
-	function()
-		Settings.Smoothness = math.min(1.00, tonumber(string.format("%.2f", Settings.Smoothness + 0.05)))
-		smoothLbl.Text = string.format("Smooth: %.2f", Settings.Smoothness)
-	end)
+-- زر واحد فقط للإيم بوت: يظهر/يخفي المربع الصغير على الشاشة، ومن المربع تفتح وتقفل الإيم بوت
+local paintAimHubRow = createToggleRow(mainPage, "Aimbot", nil, Settings.AimbotShowBox, false, function(v)
+	Settings.AimbotShowBox = v
+	if v then
+		Settings.AimbotEnabled = true
+	else
+		Settings.AimbotEnabled = false
+	end
+	refreshQuickCamBox()
+end, nil, function() return Settings.AimbotShowBox end)
 
 syncCamUI = function()
 	paintAimHubRow()
@@ -1356,7 +1341,7 @@ syncCamUI = function()
 	for _, fn in ipairs(refreshUIList) do fn() end
 end
 
--- ===== صفحة فاست اتاك (أشياء الفاست اتاك فقط) =====
+-- ===== صفحة فاست اتاك =====
 createToggleRow(attackPage, "FastAttack", nil, Settings.FastAttack, false, function(v) Settings.FastAttack = v end)
 createToggleRow(attackPage, "MultiTarget", nil, Settings.MultiTarget, false, function(v) Settings.MultiTarget = v end)
 createToggleRow(attackPage, "AutoProximity", nil, Settings.AutoProximity, false, function(v) Settings.AutoProximity = v end)
@@ -1384,7 +1369,7 @@ rangeLbl = makeStepper(attackPage, string.format("Range: %d", Settings.AttackRan
 		rangeLbl.Text = string.format("Range: %d", Settings.AttackRange)
 	end)
 
--- ===== صفحة البحر (سرعة القارب + مربع تشغيل وقفل فقط) =====
+-- ===== صفحة البحر =====
 createToggleRow(seaPage, "BoatSpeed", nil, Settings.BoatSpeedEnabled, false, function(v) Settings.BoatSpeedEnabled = v end)
 
 local meterCard = Instance.new("Frame")
