@@ -46,18 +46,18 @@ local Settings = {
 
 local Texts = {
 	EN = {
-		Title = "root@hamo:~/py", LangBtn = "AR", TabMain = "PVP", TabAttack = "ATK", TabSea = "SEA",
-		Speed = "speed.py", Jump = "jump.py", WaterWalk = "water.py", PlayerESP = "esp_plr.py",
-		FruitESP = "esp_frt.py", AntiLag = "antilag.sh", Aimbot = "aim.py", FastAttack = "fast_atk.py",
-		MultiTarget = "multi.py", AutoProximity = "prox.py", AutoFace = "face.py", BoatSpeed = "boat.py",
-		QuickAimTitle = "AIM.PY", On = "ON", Off = "OFF"
+		Title = "hamo👻 // ROOT", LangBtn = "AR", TabMain = "PVP", TabAttack = "ATK", TabSea = "SEA",
+		Speed = "SPEED", Jump = "JUMP", WaterWalk = "WATER WALK", PlayerESP = "PLAYER ESP",
+		FruitESP = "FRUIT ESP", AntiLag = "ANTI LAG", Aimbot = "AIMBOT", FastAttack = "FAST ATTACK",
+		MultiTarget = "MULTI HIT", AutoProximity = "AUTO PROX", AutoFace = "AUTO FACE", BoatSpeed = "BOAT SPEED",
+		QuickAimTitle = "hamo👻 AIM", On = "ON", Off = "OFF"
 	},
 	AR = {
-		Title = "root@hamo:~/py", LangBtn = "EN", TabMain = "PVP", TabAttack = "هجوم", TabSea = "بحر",
-		Speed = "السرعة", Jump = "القفز", WaterWalk = "الماء", PlayerESP = "كشف_لاعب",
-		FruitESP = "كشف_فاكهة", AntiLag = "تقليل_لاج", Aimbot = "ايم_بوت", FastAttack = "فاست_اتاك",
-		MultiTarget = "متعدد", AutoProximity = "قرب", AutoFace = "توجيه", BoatSpeed = "سرعة_قارب",
-		QuickAimTitle = "AIM.PY", On = "ON", Off = "OFF"
+		Title = "hamo👻 // ROOT", LangBtn = "EN", TabMain = "PVP", TabAttack = "هجوم", TabSea = "بحر",
+		Speed = "السرعة", Jump = "القفز", WaterWalk = "مشي الماء", PlayerESP = "كشف اللاعبين",
+		FruitESP = "كشف الفواكه", AntiLag = "تقليل اللاج", Aimbot = "ايم بوت", FastAttack = "فاست اتاك",
+		MultiTarget = "استهداف متعدد", AutoProximity = "تفعيل قرب", AutoFace = "توجيه تلقائي", BoatSpeed = "سرعة السفينة",
+		QuickAimTitle = "hamo👻 AIM", On = "ON", Off = "OFF"
 	}
 }
 
@@ -219,7 +219,7 @@ if hookmetamethod and getnamecallmethod then
 	end)
 end
 
--- Fast Attack (صامت للفواكه والمسدس بدون إظهار M1)
+-- Fast Attack (الفاكهة تدمج بأسلوب RegisterAttack/RegisterHit زي السيف والأسلوب بدون M1 + دعم المسدس)
 local FRUIT_NAMES = {
 	rocket=1,spin=1,chop=1,spring=1,bomb=1,smoke=1,spike=1,flame=1,falcon=1,ice=1,sand=1,dark=1,
 	diamond=1,light=1,rubber=1,barrier=1,ghost=1,magma=1,quake=1,buddha=1,love=1,spider=1,sound=1,
@@ -227,14 +227,26 @@ local FRUIT_NAMES = {
 	venom=1,control=1,gas=1,spirit=1,leopard=1,kitsune=1,yeti=1,dragon=1
 }
 
-local function isSpecialTool(tool)
+local function isGunTool(tool)
 	if not tool or not tool:IsA("Tool") then return false end
 	local n = string.lower(tool.Name or "")
-	if string.find(n, "gun", 1, true) or string.find(n, "rifle", 1, true) or string.find(n, "pistol", 1, true)
-		or string.find(n, "bow", 1, true) or string.find(n, "kabucha", 1, true) or string.find(n, "fruit", 1, true) then
+	return string.find(n, "gun", 1, true)
+		or string.find(n, "rifle", 1, true)
+		or string.find(n, "pistol", 1, true)
+		or string.find(n, "bow", 1, true)
+		or string.find(n, "musket", 1, true)
+		or string.find(n, "flintlock", 1, true)
+		or string.find(n, "kabucha", 1, true)
+		or string.find(n, "bazaar", 1, true)
+		or tool:FindFirstChild("RemoteFunction") ~= nil
+end
+
+local function isFruitTool(tool)
+	if not tool or not tool:IsA("Tool") or isGunTool(tool) then return false end
+	local n = string.lower(tool.Name or "")
+	if string.find(n, "fruit", 1, true) or tool:GetAttribute("FruitName") ~= nil or tool:GetAttribute("IsFruit") == true then
 		return true
 	end
-	if tool:GetAttribute("FruitName") ~= nil or tool:GetAttribute("IsFruit") == true then return true end
 	local clean = n:gsub("[%s%-]", "")
 	return FRUIT_NAMES[clean] ~= nil
 end
@@ -248,7 +260,9 @@ local function getTargets(origin)
 		local hrp = m:FindFirstChild("HumanoidRootPart")
 		if hum and hrp and hum.Health > 0 then
 			local d = (hrp.Position - origin).Magnitude
-			if d <= Settings.AttackRange then table.insert(out, { model = m, part = hrp, dist = d }) end
+			if d <= Settings.AttackRange then
+				table.insert(out, { model = m, part = hrp, dist = d })
+			end
 		end
 	end
 	table.sort(out, function(a, b) return a.dist < b.dist end)
@@ -260,18 +274,37 @@ local function getTargets(origin)
 	return out
 end
 
+local function fireGunRemotes(tool, targetPos)
+	if not tool then return end
+	for _, obj in ipairs(tool:GetDescendants()) do
+		if obj:IsA("RemoteEvent") then
+			pcall(function() obj:FireServer(targetPos) end)
+		elseif obj:IsA("RemoteFunction") then
+			pcall(function() obj:InvokeServer(targetPos) end)
+		end
+	end
+end
+
 local lastAtk, atkIdx = 0, 0
 local function doAttack(targets, tool)
 	local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-	if not root or #targets == 0 then return end
-	atkIdx = (atkIdx % #targets) + 1
-	local focus = Settings.MultiTarget and targets[atkIdx] or targets[1]
+	if not root then return end
+
+	local focus = nil
+	if #targets > 0 then
+		atkIdx = (atkIdx % #targets) + 1
+		focus = Settings.MultiTarget and targets[atkIdx] or targets[1]
+	elseif currentTargetPart and currentTargetPart.Parent then
+		focus = { model = currentTargetPart.Parent, part = currentTargetPart }
+	end
+
 	if Settings.AutoFace and focus and focus.part then
 		root.CFrame = CFrame.lookAt(root.Position, Vector3.new(focus.part.Position.X, root.Position.Y, focus.part.Position.Z))
 	end
+
 	local net = ReplicatedStorage:FindFirstChild("Modules")
 	net = net and net:FindFirstChild("Net")
-	if net then
+	if net and #targets > 0 then
 		local regAtk = net:FindFirstChild("RE/RegisterAttack")
 		local regHit = net:FindFirstChild("RE/RegisterHit")
 		if regAtk then pcall(function() regAtk:FireServer(0) end) end
@@ -280,15 +313,29 @@ local function doAttack(targets, tool)
 			for _, e in ipairs(targets) do table.insert(parts, { e.model, e.part }) end
 			if Settings.MultiTarget then
 				for _, e in ipairs(targets) do pcall(function() regHit:FireServer(e.part, parts) end) end
-			else
+			elseif focus then
 				pcall(function() regHit:FireServer(focus.part, { { focus.model, focus.part } }) end)
 			end
 		end
 	end
-	if tool and not isSpecialTool(tool) then pcall(function() tool:Activate() end) end
+
+	if tool then
+		if isFruitTool(tool) then
+			-- الفاكهة تدمج عبر RegisterAttack/RegisterHit بدون إظهار M1
+			return
+		elseif isGunTool(tool) then
+			local targetPos = (focus and focus.part and focus.part.Position)
+				or (Camera and (Camera.CFrame.Position + Camera.CFrame.LookVector * 80))
+				or (root.Position + root.CFrame.LookVector * 80)
+			fireGunRemotes(tool, targetPos)
+			pcall(function() tool:Activate() end)
+		else
+			pcall(function() tool:Activate() end)
+		end
+	end
 end
 
--- سرعة السفينة (دعم أوسع للفيزياء)
+-- سرعة السفينة
 local function findBoat(char)
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -346,7 +393,9 @@ RunService.Heartbeat:Connect(function()
 	local tool = char:FindFirstChildOfClass("Tool")
 	if not tool then return end
 	local targets = getTargets(root.Position)
-	if ((Settings.FastAttack or Settings.AutoProximity) and #targets > 0) and (os.clock() - lastAtk >= Settings.AttackDelay) then
+	local shouldFire = (Settings.FastAttack or (Settings.AutoProximity and #targets > 0))
+		and (isGunTool(tool) or #targets > 0)
+	if shouldFire and (os.clock() - lastAtk >= Settings.AttackDelay) then
 		lastAtk = os.clock()
 		pcall(doAttack, targets, tool)
 	end
@@ -428,7 +477,7 @@ task.spawn(function()
 	end
 end)
 
--- واجهة بايثون صغيرة ومرتكزة بالوسط
+-- واجهة هاكر باسم hamo👻 في وسط الشاشة
 local PAL = {
 	Bg = Color3.fromRGB(7, 11, 9),
 	Card = Color3.fromRGB(13, 20, 16),
@@ -539,7 +588,7 @@ Title.Size = UDim2.new(1, -62, 1, 0)
 Title.Position = UDim2.new(0, 8, 0, 0)
 Title.BackgroundTransparency = 1
 Title.TextXAlignment = Enum.TextXAlignment.Left
-Title.Font = Enum.Font.Code
+Title.Font = Enum.Font.GothamBold
 Title.TextSize = 12
 Title.TextColor3 = PAL.Green
 Title.Parent = Header
@@ -564,7 +613,7 @@ local function makeTab(key, x, w)
 	local b = Instance.new("TextButton")
 	b.Size = UDim2.new(w, -3, 1, 0)
 	b.Position = UDim2.new(x, 1.5, 0, 0)
-	b.Font = Enum.Font.Code
+	b.Font = Enum.Font.GothamBold
 	b.TextSize = 11
 	b.Parent = TabBar
 	local s = stroke(b, PAL.Dim, 1, 4)
@@ -596,8 +645,8 @@ local pMain, pAtk, pSea = makePage(), makePage(), makePage()
 
 local refreshList = {}
 local QuickAim = Instance.new("TextButton")
-QuickAim.Size = UDim2.new(0, 76, 0, 44)
-QuickAim.Position = UDim2.new(0.84, 0, 0.38, 0)
+QuickAim.Size = UDim2.new(0, 84, 0, 44)
+QuickAim.Position = UDim2.new(0.83, 0, 0.38, 0)
 QuickAim.BackgroundColor3 = PAL.Bg
 QuickAim.Text = ""
 QuickAim.Visible, QuickAim.ZIndex = false, 30
@@ -607,7 +656,7 @@ local qStroke = stroke(QuickAim, PAL.Green, 1.4, 6)
 local qLbl = Instance.new("TextLabel")
 qLbl.Size = UDim2.new(1, 0, 1, 0)
 qLbl.BackgroundTransparency = 1
-qLbl.Font = Enum.Font.Code
+qLbl.Font = Enum.Font.GothamBold
 qLbl.TextSize = 11
 qLbl.ZIndex = 31
 qLbl.Parent = QuickAim
@@ -639,7 +688,7 @@ local function addRow(parent, key, getter, onToggle, presets, onPreset)
 	btn.Position = UDim2.new(0, 8, 0, 0)
 	btn.BackgroundTransparency = 1
 	btn.TextXAlignment = Enum.TextXAlignment.Left
-	btn.Font = Enum.Font.Code
+	btn.Font = Enum.Font.GothamBold
 	btn.TextSize = 11
 	btn.Parent = row
 
