@@ -343,19 +343,56 @@ end
 local lastAttack = 0
 local targetIndex = 0
 
+local FRUIT_NAMES = {
+	["rocket"] = true, ["spin"] = true, ["chop"] = true, ["spring"] = true,
+	["bomb"] = true, ["smoke"] = true, ["spike"] = true, ["flame"] = true,
+	["falcon"] = true, ["ice"] = true, ["sand"] = true, ["dark"] = true,
+	["diamond"] = true, ["light"] = true, ["rubber"] = true, ["barrier"] = true,
+	["ghost"] = true, ["magma"] = true, ["quake"] = true, ["buddha"] = true,
+	["love"] = true, ["spider"] = true, ["sound"] = true, ["phoenix"] = true,
+	["portal"] = true, ["rumble"] = true, ["pain"] = true, ["blizzard"] = true,
+	["gravity"] = true, ["mammoth"] = true, ["t-rex"] = true, ["trex"] = true,
+	["dough"] = true, ["shadow"] = true, ["venom"] = true, ["control"] = true,
+	["gas"] = true, ["spirit"] = true, ["leopard"] = true, ["kitsune"] = true,
+	["yeti"] = true, ["dragon"] = true
+}
+
 local function isFruitTool(tool)
 	if not tool or not tool:IsA("Tool") then return false end
+
 	local nameLower = string.lower(tool.Name or "")
+	if string.find(nameLower, "sword", 1, true)
+		or string.find(nameLower, "gun", 1, true)
+		or string.find(nameLower, "rifle", 1, true)
+		or string.find(nameLower, "bow", 1, true)
+		or string.find(nameLower, "combat", 1, true)
+	then
+		return false
+	end
+
 	if string.find(nameLower, "fruit", 1, true) then
 		return true
 	end
 	if tool:GetAttribute("FruitName") ~= nil or tool:GetAttribute("IsFruit") == true then
 		return true
 	end
+
+	local cleaned = nameLower:gsub("%s*fruit%s*", ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if FRUIT_NAMES[cleaned] then
+		return true
+	end
+
+	for fruitKey in pairs(FRUIT_NAMES) do
+		if string.find(" " .. cleaned .. " ", " " .. fruitKey .. " ", 1, true) then
+			return true
+		end
+	end
+
 	local tipLower = string.lower(tool.ToolTip or "")
 	if string.find(tipLower, "fruit", 1, true) or string.find(tipLower, "devil fruit", 1, true) then
 		return true
 	end
+
 	return false
 end
 
