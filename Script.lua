@@ -87,7 +87,7 @@ local function makeDraggable(obj, onClick)
 		end
 	end)
 	obj.InputChanged:Connect(function(inp)
-		if dragging and inp == inputRef and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType.Touch) then
+		if dragging and inp == inputRef and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
 			local d = Vector2.new(inp.Position.X, inp.Position.Y) - dragStart
 			if d.Magnitude > 6 then moved = true end
 			obj.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
@@ -219,7 +219,7 @@ if hookmetamethod and getnamecallmethod then
 	end)
 end
 
--- Fast Attack
+-- Fast Attack (بدون فاست أتاك للفواكه + دعم المسدس)
 local FRUIT_NAMES = {
 	rocket=1,spin=1,chop=1,spring=1,bomb=1,smoke=1,spike=1,flame=1,falcon=1,ice=1,sand=1,dark=1,
 	diamond=1,light=1,rubber=1,barrier=1,ghost=1,magma=1,quake=1,buddha=1,love=1,spider=1,sound=1,
@@ -274,7 +274,7 @@ local function getTargets(origin)
 	return out
 end
 
-local function fireRemotes(tool, targetPos)
+local function fireGunRemotes(tool, targetPos)
 	if not tool then return end
 	for _, obj in ipairs(tool:GetDescendants()) do
 		if obj:IsA("RemoteEvent") then
@@ -287,6 +287,7 @@ end
 
 local lastAtk, atkIdx = 0, 0
 local function doAttack(targets, tool)
+	if not tool or isFruitTool(tool) then return end
 	local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
 	if not root then return end
 
@@ -319,19 +320,17 @@ local function doAttack(targets, tool)
 		end
 	end
 
-	if tool then
-		if isFruitTool(tool) then
-			-- الفاكهة تدمج عبر RegisterAttack/RegisterHit فقط بدون تفعيل ضربات M1 في الهوا
-			return
-		elseif isGunTool(tool) then
-			local targetPos = (focus and focus.part and focus.part.Position)
-				or (Camera and (Camera.CFrame.Position + Camera.CFrame.LookVector * 100))
-				or (root.Position + root.CFrame.LookVector * 100)
-			pcall(function() fireRemotes(tool, targetPos) end)
-			pcall(function() tool:Activate() end)
-		else
-			pcall(function() tool:Activate() end)
+	if isGunTool(tool) then
+		local targetPos = (focus and focus.part and focus.part.Position)
+			or (Camera and (Camera.CFrame.Position + Camera.CFrame.LookVector * 80))
+			or (root.Position + root.CFrame.LookVector * 80)
+		fireGunRemotes(tool, targetPos)
+		pcall(function() tool:Activate() end)
+	else
+		if not UserInputService.TouchEnabled and type(mouse1click) == "function" then
+			pcall(mouse1click)
 		end
+		pcall(function() tool:Activate() end)
 	end
 end
 
@@ -391,7 +390,7 @@ RunService.Heartbeat:Connect(function()
 	if not char or not root or not hum or hum.Health <= 0 then return end
 	pcall(updateBoat, char)
 	local tool = char:FindFirstChildOfClass("Tool")
-	if not tool then return end
+	if not tool or isFruitTool(tool) then return end
 	local targets = getTargets(root.Position)
 	local shouldFire = (Settings.FastAttack or (Settings.AutoProximity and #targets > 0))
 		and (isGunTool(tool) or #targets > 0)
@@ -413,36 +412,6 @@ local function applyAntiLag()
 	end
 end
 
-local blockedFruitWords = {
-	"dealer", "gacha", "shop", "random", "vendor", "npc", "quest", "raid",
-	"mastery", "awakening", "title", "boat", "ship", "island", "boss"
-}
-
-local function isBlockedFruitText(text)
-	local lower = " " .. string.lower(text or "") .. " "
-	for _, w in ipairs(blockedFruitWords) do
-		if string.find(lower, " " .. w .. " ", 1, true) or string.find(string.lower(text or ""), w, 1, true) then
-			return true
-		end
-	end
-	return false
-end
-
-local function isInsideNPCOrDealer(obj)
-	local cur = obj
-	while cur and cur ~= Workspace do
-		local n = string.lower(cur.Name or "")
-		if n == "npcs" or isBlockedFruitText(n) then
-			return true
-		end
-		if cur:IsA("Model") and cur:FindFirstChildOfClass("Humanoid") and not Players:GetPlayerFromCharacter(cur) then
-			return true
-		end
-		cur = cur.Parent
-	end
-	return false
-end
-
 local fruitTags, fruitConns = {}, {}
 local function clearFruitESP()
 	for k, b in pairs(fruitTags) do
@@ -456,48 +425,25 @@ local function setFruitESP(on)
 	for _, c in ipairs(fruitConns) do c:Disconnect() end
 	table.clear(fruitConns)
 	if not on then clearFruitESP(); return end
-
 	local function tag(obj)
 		if not (obj:IsA("Tool") or obj:IsA("Model")) then return end
 		if obj:FindFirstAncestorOfClass("Backpack") or Players:GetPlayerFromCharacter(obj.Parent) then return end
-		if isInsideNPCOrDealer(obj) then return end
-
-		local raw = tostring(obj:GetAttribute("FruitName") or obj.Name or "")
-		if isBlockedFruitText(raw) then return end
-
-		local lower = string.lower(raw)
-		local isSpawned = string.find(lower, "fruit", 1, true) or obj:GetAttribute("FruitName") ~= nil
-		if not isSpawned then return end
-
-		local anchor = obj:FindFirstChild("Handle") or obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart")
-		if anchor and not fruitTags[obj] then
-			local bg = Instance.new("BillboardGui")
-			bg.Name, bg.Size, bg.StudsOffset, bg.AlwaysOnTop, bg.Adornee, bg.Parent = "HamoFruitESP", UDim2.new(0, 140, 0, 24), Vector3.new(0, 2, 0), true, anchor, obj
-			local lbl = Instance.new("TextLabel")
-			lbl.Size, lbl.BackgroundTransparency, lbl.TextColor3, lbl.Font, lbl.TextSize, lbl.Text, lbl.Parent = UDim2.new(1,0,1,0), 1, Color3.fromRGB(0,255,136), Enum.Font.Code, 13, ">> " .. raw, bg
-			fruitTags[obj] = bg
+		local n = tostring(obj:GetAttribute("FruitName") or obj.Name)
+		if string.find(string.lower(n), "fruit", 1, true) or obj:GetAttribute("FruitName") then
+			local anchor = obj:FindFirstChild("Handle") or obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart")
+			if anchor and not fruitTags[obj] then
+				local bg = Instance.new("BillboardGui")
+				bg.Name, bg.Size, bg.StudsOffset, bg.AlwaysOnTop, bg.Adornee, bg.Parent = "HamoFruitESP", UDim2.new(0, 130, 0, 24), Vector3.new(0, 2, 0), true, anchor, obj
+				local lbl = Instance.new("TextLabel")
+				lbl.Size, lbl.BackgroundTransparency, lbl.TextColor3, lbl.Font, lbl.TextSize, lbl.Text, lbl.Parent = UDim2.new(1,0,1,0), 1, Color3.fromRGB(0,255,136), Enum.Font.Code, 13, ">> " .. n, bg
+				fruitTags[obj] = bg
+			end
 		end
 	end
-
 	for _, o in ipairs(Workspace:GetDescendants()) do tag(o) end
 	table.insert(fruitConns, Workspace.DescendantAdded:Connect(function(o)
 		task.defer(function() if Settings.FruitESP then tag(o) end end)
 	end))
-	table.insert(fruitConns, Workspace.DescendantRemoving:Connect(function(o)
-		local b = fruitTags[o]
-		if b then
-			if b.Parent then b:Destroy() end
-			fruitTags[o] = nil
-		end
-	end))
-end
-
-local function getPlayerTeamColor(plr)
-	local teamName = plr.Team and string.lower(plr.Team.Name) or ""
-	if string.find(teamName, "marine", 1, true) then
-		return Color3.fromRGB(0, 170, 255)
-	end
-	return Color3.fromRGB(255, 55, 80)
 end
 
 local function updatePlayerESP()
@@ -510,12 +456,12 @@ local function updatePlayerESP()
 			if Settings.PlayerESP and hrp and hum and hum.Health > 0 then
 				if not old then
 					old = Instance.new("BillboardGui")
-					old.Name, old.Size, old.StudsOffset, old.AlwaysOnTop, old.Parent = "HamoPlrESP", UDim2.new(0, 170, 0, 26), Vector3.new(0, 2.6, 0), true, hrp
+					old.Name, old.Size, old.StudsOffset, old.AlwaysOnTop, old.Parent = "HamoPlrESP", UDim2.new(0, 160, 0, 26), Vector3.new(0, 2.6, 0), true, hrp
 					local l = Instance.new("TextLabel")
-					l.Name, l.Size, l.BackgroundTransparency, l.Font, l.TextSize, l.Parent = "L", UDim2.new(1,0,1,0), 1, Enum.Font.GothamBold, 12, old
+					l.Name, l.Size, l.BackgroundTransparency, l.Font, l.TextSize, l.Parent = "L", UDim2.new(1,0,1,0), 1, Enum.Font.Code, 12, old
 				end
 				local d = myRoot and math.floor((myRoot.Position - hrp.Position).Magnitude) or 0
-				old.L.TextColor3 = getPlayerTeamColor(plr)
+				old.L.TextColor3 = (plr.Team and string.find(string.lower(plr.Team.Name), "marine", 1, true)) and Color3.fromRGB(0,225,255) or Color3.fromRGB(255,65,95)
 				old.L.Text = string.format("[%s | %dm]", plr.Name, d)
 			elseif old then
 				old:Destroy()
@@ -605,20 +551,20 @@ BootPct.TextSize = 11
 BootPct.ZIndex = 101
 BootPct.Parent = Boot
 
--- زر فتح صغير وعليه اسم حمو👻 كبير وواضح
+-- زر فتح صغير وعليه اسم حمو👻
 local ToggleBtn = Instance.new("ImageButton")
-ToggleBtn.Size = UDim2.new(0, 74, 0, 74)
+ToggleBtn.Size = UDim2.new(0, 72, 0, 72)
 ToggleBtn.Position = UDim2.new(0, 12, 0.35, 0)
 ToggleBtn.BackgroundColor3 = PAL.Bg
 ToggleBtn.Image = ICON_ASSET_ID
 ToggleBtn.ScaleType = Enum.ScaleType.Crop
 ToggleBtn.Active, ToggleBtn.Draggable, ToggleBtn.Visible = true, true, false
 ToggleBtn.Parent = ScreenGui
-stroke(ToggleBtn, PAL.Green, 1.8, 8)
+stroke(ToggleBtn, PAL.Green, 1.6, 8)
 
 local ToggleTag = Instance.new("TextLabel")
-ToggleTag.Size = UDim2.new(1, -4, 0, 28)
-ToggleTag.Position = UDim2.new(0, 2, 1, -30)
+ToggleTag.Size = UDim2.new(1, -4, 0, 24)
+ToggleTag.Position = UDim2.new(0, 2, 1, -26)
 ToggleTag.BackgroundColor3 = PAL.Bg
 ToggleTag.BackgroundTransparency = 0.15
 ToggleTag.Text = "حمو👻"
@@ -627,8 +573,8 @@ ToggleTag.Font = Enum.Font.GothamBold
 ToggleTag.TextScaled = true
 ToggleTag.Parent = ToggleBtn
 local toggleConstraint = Instance.new("UITextSizeConstraint")
-toggleConstraint.MaxTextSize = 20
-toggleConstraint.MinTextSize = 12
+toggleConstraint.MaxTextSize = 18
+toggleConstraint.MinTextSize = 11
 toggleConstraint.Parent = ToggleTag
 Instance.new("UICorner", ToggleTag).CornerRadius = UDim.new(0, 5)
 
@@ -714,7 +660,7 @@ local pMain, pAtk, pSea = makePage(), makePage(), makePage()
 
 local refreshList = {}
 local QuickAim = Instance.new("TextButton")
-QuickAim.Size = UDim2.new(0, 88, 0, 44)
+QuickAim.Size = UDim2.new(0, 84, 0, 44)
 QuickAim.Position = UDim2.new(0.83, 0, 0.38, 0)
 QuickAim.BackgroundColor3 = PAL.Bg
 QuickAim.Text = ""
