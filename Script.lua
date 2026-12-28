@@ -21,7 +21,6 @@ local JUMP_PRESETS = { 100, 200, 300 }
 local ALLOWED_JUMPS = { [100] = true, [200] = true, [300] = true }
 
 local ICON_ASSET_ID = "rbxassetid://139651071671894"
-local WING_BANNER_ASSET_ID = "rbxassetid://89848258928858"
 local BG_MAP_ASSET_ID = "rbxassetid://83295758629573"
 
 local Settings = {
@@ -39,13 +38,12 @@ local Settings = {
 	AntiLagUsed = false,
 	ActiveTab = "PVP",
 
-	-- ZEZ Silent Aim (360) فقط (بدون تحريك كاميرا)
+	-- Silent Aim (360)
 	SilentAim = true,
 	TeamCheck = false,
-	Smoothness = 0.25,
-	TargetPart = "Head", -- "Head" أو "HumanoidRootPart"
+	TargetPart = "Head",
 
-	-- Fast Attack (من ZEZ)
+	-- Fast Attack
 	FastAttack = false,
 	AutoProximity = true,
 	MultiTarget = true,
@@ -54,57 +52,57 @@ local Settings = {
 	AttackRange = 75,
 	MaxTargets = 12,
 
-	-- The Sea (من ZEZ - حد أقصى 500)
+	-- Boat Speed
 	BoatSpeedEnabled = false,
 	BoatSpeed = 120
 }
 
 local Texts = {
 	EN = {
-		Title = "HAMO",
+		Title = "root@hamo:~/exploit# py_hub",
 		LangBtn = "AR",
-		AntiLag = "> EXEC: ANTI_LAG",
-		AntiLagDone = "[OK] ANTI_LAG_ACTIVE",
-		WaterWalk = "WATER_WALK",
-		Speed = "SPEED",
-		Jump = "JUMP",
-		PlayerESP = "ESP_PLAYERS",
-		FruitESP = "ESP_FRUITS",
-		Aimbot = "AIMBOT",
+		AntiLag = "anti_lag.sh",
+		AntiLagDone = "anti_lag.sh [RUNNING]",
+		WaterWalk = "water_walk.py",
+		Speed = "walk_speed.py",
+		Jump = "jump_power.py",
+		PlayerESP = "esp_players.py",
+		FruitESP = "esp_fruits.py",
+		Aimbot = "silent_aim.py",
 		TabMain = "PVP",
-		TabAttack = "FAST ATK",
-		TabSea = "THE SEA",
-		FastAttack = "FAST_ATTACK",
-		MultiTarget = "MULTI_TARGET",
-		AutoProximity = "AUTO_PROX",
-		AutoFace = "AUTO_FACE_NPC",
-		BoatSpeed = "BOAT_SPEED",
-		QuickAimTitle = "AIMBOT",
+		TabAttack = "ATK",
+		TabSea = "SEA",
+		FastAttack = "fast_atk.py",
+		MultiTarget = "multi_hit.py",
+		AutoProximity = "auto_prox.py",
+		AutoFace = "face_npc.py",
+		BoatSpeed = "boat_drive.py",
+		QuickAimTitle = "AIM.PY",
 		On = "ON",
 		Off = "OFF"
 	},
 	AR = {
-		Title = "HAMO",
+		Title = "root@hamo:~/py# HAMO",
 		LangBtn = "EN",
-		AntiLag = "⚡ تقليل اللاج",
-		AntiLagDone = "✓ تم تقليل اللاج",
-		WaterWalk = "الوقوف على الماء",
-		Speed = "السرعة",
-		Jump = "القفز",
-		PlayerESP = "كشف اللاعبين",
-		FruitESP = "كشف الفواكه",
-		Aimbot = "ايم بوت",
+		AntiLag = "تقليل_اللاج.py",
+		AntiLagDone = "تقليل_اللاج.py [نشط]",
+		WaterWalk = "مشي_الماء.py",
+		Speed = "السرعة.py",
+		Jump = "القفز.py",
+		PlayerESP = "كشف_اللاعبين.py",
+		FruitESP = "كشف_الفواكه.py",
+		Aimbot = "ايم_بوت.py",
 		TabMain = "PVP",
-		TabAttack = "فاست اتاك",
+		TabAttack = "هجوم",
 		TabSea = "البحر",
-		FastAttack = "هجوم سريع",
-		MultiTarget = "استهداف متعدد",
-		AutoProximity = "تفعيل عند القرب",
-		AutoFace = "توجيه للـ NPC",
-		BoatSpeed = "سرعة القارب",
-		QuickAimTitle = "ايم بوت",
-		On = "مفعّل",
-		Off = "مقفول"
+		FastAttack = "هجوم_سريع.py",
+		MultiTarget = "تعدد_الأهداف.py",
+		AutoProximity = "تفعيل_قرب.py",
+		AutoFace = "توجيه_NPC.py",
+		BoatSpeed = "سرعة_السفينة.py",
+		QuickAimTitle = "AIM.PY",
+		On = "ON",
+		Off = "OFF"
 	}
 }
 
@@ -114,7 +112,7 @@ local function getText(key)
 end
 
 local function getFont()
-	return (Settings.Lang == "AR") and Enum.Font.GothamBold or Enum.Font.Code
+	return Enum.Font.Code
 end
 
 local parentGui = (gethui and gethui()) or LocalPlayer:WaitForChild("PlayerGui")
@@ -122,7 +120,7 @@ if parentGui:FindFirstChild("HamoHubGui") then
 	parentGui.HamoHubGui:Destroy()
 end
 
--- سحب مرن يدعم الماوس واللمس مع تمييز النقرة عن السحب
+-- سحب مرن مع تمييز النقرة عن السحب
 local function makeDraggable(guiObject, onClick)
 	local dragging = false
 	local dragInput = nil
@@ -170,7 +168,7 @@ local function makeDraggable(guiObject, onClick)
 	end)
 end
 
--- ===== 1) منصة الماء =====
+-- ===== منصة الماء =====
 local WATER_SURFACE_Y = -1.8
 local WATER_THICKNESS = 12
 local WATER_SIZE = 60
@@ -213,7 +211,6 @@ RunService.Heartbeat:Connect(function()
 	end
 end)
 
--- دالة اختيار نقطة الجسم الصحيحة
 local function getBodyAimPart(character)
 	if not character then return nil end
 	return character:FindFirstChild("UpperTorso")
@@ -222,7 +219,7 @@ local function getBodyAimPart(character)
 		or character:FindFirstChild("Head")
 end
 
--- ===== إيم بوت ZEZ (ربط الأسماء فقط) =====
+-- ===== Silent Aim =====
 local currentTargetPart = nil
 
 local function isZezAimActive()
@@ -257,7 +254,6 @@ local function getClosestPlayerTarget()
 	return closestPart
 end
 
--- ===== السرعة + القفز + تحديث هدف ZEZ (بدون تحريك كاميرا) =====
 local lastTargetScan = 0
 
 RunService.RenderStepped:Connect(function()
@@ -287,7 +283,6 @@ RunService.RenderStepped:Connect(function()
 	end
 end)
 
--- توجيه الرمي/الريموتات للهدف (ZEZ Silent Aim 360)
 do
 	local function isNoiseRemote(self)
 		local n = self.Name
@@ -339,7 +334,7 @@ do
 	end
 end
 
--- ===== FAST ATTACK + THE SEA (من ZEZ) =====
+-- ===== FAST ATTACK (فواكه + مسدس + دمج) =====
 local lastAttack = 0
 local targetIndex = 0
 
@@ -357,42 +352,33 @@ local FRUIT_NAMES = {
 	["yeti"] = true, ["dragon"] = true
 }
 
+local function isGunTool(tool)
+	if not tool or not tool:IsA("Tool") then return false end
+	local n = string.lower(tool.Name or "")
+	return string.find(n, "gun", 1, true)
+		or string.find(n, "rifle", 1, true)
+		or string.find(n, "pistol", 1, true)
+		or string.find(n, "bow", 1, true)
+		or string.find(n, "musket", 1, true)
+		or string.find(n, "flintlock", 1, true)
+		or string.find(n, "kabucha", 1, true)
+		or string.find(n, "bazaar", 1, true)
+		or tool:FindFirstChild("RemoteFunction") ~= nil
+end
+
 local function isFruitTool(tool)
 	if not tool or not tool:IsA("Tool") then return false end
-
-	local nameLower = string.lower(tool.Name or "")
-	if string.find(nameLower, "sword", 1, true)
-		or string.find(nameLower, "gun", 1, true)
-		or string.find(nameLower, "rifle", 1, true)
-		or string.find(nameLower, "bow", 1, true)
-		or string.find(nameLower, "combat", 1, true)
-	then
-		return false
-	end
-
-	if string.find(nameLower, "fruit", 1, true) then
-		return true
-	end
-	if tool:GetAttribute("FruitName") ~= nil or tool:GetAttribute("IsFruit") == true then
-		return true
-	end
-
-	local cleaned = nameLower:gsub("%s*fruit%s*", ""):gsub("^%s+", ""):gsub("%s+$", "")
-	if FRUIT_NAMES[cleaned] then
-		return true
-	end
-
-	for fruitKey in pairs(FRUIT_NAMES) do
-		if string.find(" " .. cleaned .. " ", " " .. fruitKey .. " ", 1, true) then
+	if isGunTool(tool) then return false end
+	local n = string.lower(tool.Name or "")
+	if string.find(n, "fruit", 1, true) then return true end
+	if tool:GetAttribute("FruitName") ~= nil or tool:GetAttribute("IsFruit") == true then return true end
+	local cleaned = n:gsub("%s*fruit%s*", ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if FRUIT_NAMES[cleaned] then return true end
+	for k in pairs(FRUIT_NAMES) do
+		if string.find(" " .. cleaned .. " ", " " .. k .. " ", 1, true) then
 			return true
 		end
 	end
-
-	local tipLower = string.lower(tool.ToolTip or "")
-	if string.find(tipLower, "fruit", 1, true) or string.find(tipLower, "devil fruit", 1, true) then
-		return true
-	end
-
 	return false
 end
 
@@ -420,7 +406,11 @@ local function getTargets(origin)
 end
 
 local function clickTool(tool)
-	if isFruitTool(tool) then return end -- لا يظهر/ينفّذ M1 مع الفاكهة
+	if isFruitTool(tool) then return end
+	if isGunTool(tool) then
+		if tool then pcall(function() tool:Activate() end) end
+		return
+	end
 	if not UserInputService.TouchEnabled then
 		if type(mouse1click) == "function" then pcall(mouse1click) end
 		if vim then
@@ -466,10 +456,10 @@ local function doAttack(targets, tool)
 		end
 	end
 
-	-- يدمج عبر الريموتات بشكل طبيعي، ويمنع M1 فقط إذا كانت الأداة فاكهة
 	clickTool(tool)
 end
 
+-- ===== THE SEA (سرعة السفينة) =====
 local function findBoat(character)
 	local hum = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -483,7 +473,7 @@ local function findBoat(character)
 		for _, m in ipairs(boatsFolder:GetChildren()) do
 			local s = m:FindFirstChildWhichIsA("VehicleSeat", true) or m:FindFirstChildWhichIsA("Seat", true)
 			local p = m.PrimaryPart or s
-			if s and p and (p.Position - root.Position).Magnitude <= 30 then
+			if s and p and (p.Position - root.Position).Magnitude <= 35 then
 				return s, m
 			end
 		end
@@ -506,14 +496,19 @@ local function updateBoat(character)
 			if dir.Magnitude > 0.001 then
 				dir = dir.Unit * thr
 				local targetVel = Vector3.new(dir.X * cap, seat.AssemblyLinearVelocity.Y, dir.Z * cap)
-				seat.AssemblyLinearVelocity = seat.AssemblyLinearVelocity:Lerp(targetVel, 0.35)
+				seat.AssemblyLinearVelocity = seat.AssemblyLinearVelocity:Lerp(targetVel, 0.55)
+				if boat and boat.PrimaryPart then
+					boat.PrimaryPart.AssemblyLinearVelocity = boat.PrimaryPart.AssemblyLinearVelocity:Lerp(targetVel, 0.55)
+				end
 			end
 		end
 	end
 	if boat then
 		for _, d in ipairs(boat:GetDescendants()) do
 			if d:IsA("BodyVelocity") then
-				d.MaxForce = Vector3.new(1e5, 0, 1e5)
+				d.MaxForce = Vector3.new(1e6, 0, 1e6)
+			elseif d:IsA("LinearVelocity") then
+				d.MaxForce = 1e6
 			end
 		end
 	end
@@ -569,12 +564,11 @@ end
 local function getTeamColor(plr)
 	local teamName = plr.Team and string.lower(plr.Team.Name) or ""
 	if string.find(teamName, "marine", 1, true) then
-		return Color3.fromRGB(56, 218, 255)
+		return Color3.fromRGB(0, 255, 136)
 	end
-	return Color3.fromRGB(255, 42, 85)
+	return Color3.fromRGB(255, 65, 95)
 end
 
--- ESP اللاعبين
 local function clearPlayerESP()
 	for _, plr in ipairs(Players:GetPlayers()) do
 		local body = plr.Character and getBodyAimPart(plr.Character)
@@ -619,9 +613,7 @@ local function updatePlayerESP()
 					lbl.Font = getFont()
 					lbl.TextColor3 = getTeamColor(plr)
 					local dist = getDistance(body.Position)
-					lbl.Text = (Settings.Lang == "AR")
-						and string.format("%s [%dم]", plr.Name, dist)
-						or string.format(">[ %s | %dm ]", plr.Name, dist)
+					lbl.Text = string.format("[PID:%s | %dm]", plr.Name, dist)
 				end
 			elseif body and body:FindFirstChild("HamoPlayerESP") then
 				body.HamoPlayerESP:Destroy()
@@ -727,7 +719,7 @@ local function attachFruitTag(container, anchor, cleanName)
 		lbl.Name = "Label"
 		lbl.Size = UDim2.new(1, 0, 1, 0)
 		lbl.BackgroundTransparency = 1
-		lbl.TextColor3 = Color3.fromRGB(56, 218, 255)
+		lbl.TextColor3 = Color3.fromRGB(0, 255, 136)
 		lbl.TextStrokeTransparency = 0.2
 		lbl.TextSize = 15
 		lbl.Parent = bill
@@ -739,7 +731,7 @@ local function attachFruitTag(container, anchor, cleanName)
 	local lbl = bill:FindFirstChild("Label")
 	if lbl then
 		lbl.Font = getFont()
-		lbl.Text = cleanName
+		lbl.Text = ">> " .. cleanName
 	end
 end
 
@@ -811,40 +803,31 @@ Players.PlayerRemoving:Connect(function(plr)
 	end
 end)
 
--- ===== الواجهة (ستايل HAMO البحري الذهبي/السماوي) =====
+-- ===== واجهة بايثون / TERMINAL HACKING =====
 local PALETTE = {
-	VoidBg     = Color3.fromRGB(11, 18, 24),
-	CardBg     = Color3.fromRGB(16, 26, 34),
-	CardActive = Color3.fromRGB(18, 36, 48),
-	HeaderBg   = Color3.fromRGB(14, 22, 30),
-	Gold       = Color3.fromRGB(198, 156, 86),
-	GoldBright = Color3.fromRGB(238, 204, 132),
-	Cyan       = Color3.fromRGB(56, 218, 255),
-	CyanDim    = Color3.fromRGB(26, 96, 124),
-	TextMain   = Color3.fromRGB(228, 238, 244),
-	TextMuted  = Color3.fromRGB(148, 172, 186),
+	VoidBg     = Color3.fromRGB(6, 10, 8),
+	CardBg     = Color3.fromRGB(11, 18, 14),
+	CardActive = Color3.fromRGB(12, 34, 22),
+	HeaderBg   = Color3.fromRGB(8, 15, 11),
+	NeonGreen  = Color3.fromRGB(0, 255, 136),
+	NeonDim    = Color3.fromRGB(0, 140, 78),
+	CyberCyan  = Color3.fromRGB(0, 225, 255),
+	AlertRed   = Color3.fromRGB(255, 65, 95),
+	TextMain   = Color3.fromRGB(190, 255, 215),
+	TextMuted  = Color3.fromRGB(95, 145, 115),
 }
 
-local function addGoldFrame(inst, thickness, cornerRadius, transparency)
+local function addTermFrame(inst, thickness, cornerRadius, color, transparency)
 	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, cornerRadius or 8)
+	corner.CornerRadius = UDim.new(0, cornerRadius or 6)
 	corner.Parent = inst
 
 	local stroke = Instance.new("UIStroke")
-	stroke.Color = PALETTE.Gold
-	stroke.Thickness = thickness or 1.6
-	stroke.Transparency = transparency or 0.15
+	stroke.Color = color or PALETTE.NeonGreen
+	stroke.Thickness = thickness or 1.4
+	stroke.Transparency = transparency or 0.2
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Parent = inst
-
-	local grad = Instance.new("UIGradient")
-	grad.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, PALETTE.GoldBright),
-		ColorSequenceKeypoint.new(0.5, PALETTE.Gold),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(122, 88, 42)),
-	})
-	grad.Rotation = 90
-	grad.Parent = stroke
 	return stroke
 end
 
@@ -853,6 +836,54 @@ ScreenGui.Name = "HamoHubGui"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.Parent = parentGui
+
+-- ===== مربع التحميل (حمو👻) =====
+local BootLoaderFrame = Instance.new("Frame")
+BootLoaderFrame.Name = "HamoBootLoader"
+BootLoaderFrame.Size = UDim2.new(0, 270, 0, 110)
+BootLoaderFrame.Position = UDim2.new(0.5, -135, 0.5, -55)
+BootLoaderFrame.BackgroundColor3 = PALETTE.VoidBg
+BootLoaderFrame.BorderSizePixel = 0
+BootLoaderFrame.ZIndex = 100
+BootLoaderFrame.Parent = ScreenGui
+addTermFrame(BootLoaderFrame, 2, 8, PALETTE.NeonGreen, 0.1)
+
+local BootTitle = Instance.new("TextLabel")
+BootTitle.Size = UDim2.new(1, -20, 0, 34)
+BootTitle.Position = UDim2.new(0, 10, 0, 12)
+BootTitle.BackgroundTransparency = 1
+BootTitle.Text = "حمو👻"
+BootTitle.TextColor3 = PALETTE.NeonGreen
+BootTitle.Font = Enum.Font.GothamBold
+BootTitle.TextSize = 22
+BootTitle.ZIndex = 101
+BootTitle.Parent = BootLoaderFrame
+
+local BootBarBg = Instance.new("Frame")
+BootBarBg.Size = UDim2.new(1, -28, 0, 16)
+BootBarBg.Position = UDim2.new(0, 14, 0, 56)
+BootBarBg.BackgroundColor3 = PALETTE.CardBg
+BootBarBg.ZIndex = 101
+BootBarBg.Parent = BootLoaderFrame
+addTermFrame(BootBarBg, 1.2, 4, PALETTE.NeonDim, 0.3)
+
+local BootFill = Instance.new("Frame")
+BootFill.Size = UDim2.new(0, 0, 1, 0)
+BootFill.BackgroundColor3 = PALETTE.NeonGreen
+BootFill.ZIndex = 102
+BootFill.Parent = BootBarBg
+Instance.new("UICorner", BootFill).CornerRadius = UDim.new(0, 3)
+
+local BootPercent = Instance.new("TextLabel")
+BootPercent.Size = UDim2.new(1, -28, 0, 18)
+BootPercent.Position = UDim2.new(0, 14, 0, 78)
+BootPercent.BackgroundTransparency = 1
+BootPercent.Text = "0%"
+BootPercent.TextColor3 = PALETTE.CyberCyan
+BootPercent.Font = Enum.Font.Code
+BootPercent.TextSize = 12
+BootPercent.ZIndex = 101
+BootPercent.Parent = BootLoaderFrame
 
 local ToggleSquare = Instance.new("ImageButton")
 ToggleSquare.Name = "HamoToggleIcon"
@@ -863,24 +894,25 @@ ToggleSquare.Image = ICON_ASSET_ID
 ToggleSquare.ScaleType = Enum.ScaleType.Crop
 ToggleSquare.Active = true
 ToggleSquare.Draggable = true
+ToggleSquare.Visible = false
 ToggleSquare.Parent = ScreenGui
-addGoldFrame(ToggleSquare, 2, 10, 0.05)
+addTermFrame(ToggleSquare, 1.8, 8, PALETTE.NeonGreen, 0.1)
 
 local ToggleFallbackLabel = Instance.new("TextLabel")
 ToggleFallbackLabel.Size = UDim2.new(1, -6, 0, 18)
 ToggleFallbackLabel.Position = UDim2.new(0, 3, 1, -20)
-ToggleFallbackLabel.BackgroundColor3 = Color3.fromRGB(8, 12, 16)
-ToggleFallbackLabel.BackgroundTransparency = 0.25
-ToggleFallbackLabel.TextColor3 = PALETTE.GoldBright
-ToggleFallbackLabel.Font = Enum.Font.GothamBold
+ToggleFallbackLabel.BackgroundColor3 = PALETTE.VoidBg
+ToggleFallbackLabel.BackgroundTransparency = 0.15
+ToggleFallbackLabel.TextColor3 = PALETTE.NeonGreen
+ToggleFallbackLabel.Font = Enum.Font.Code
 ToggleFallbackLabel.TextSize = 10
-ToggleFallbackLabel.Text = "HAMO"
+ToggleFallbackLabel.Text = "> HAMO"
 ToggleFallbackLabel.Parent = ToggleSquare
-Instance.new("UICorner", ToggleFallbackLabel).CornerRadius = UDim.new(0, 5)
+Instance.new("UICorner", ToggleFallbackLabel).CornerRadius = UDim.new(0, 4)
 
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MainFrame"
-MainFrame.Size = UDim2.new(0, 368, 0, 446)
+MainFrame.Size = UDim2.new(0, 376, 0, 452)
 MainFrame.Position = UDim2.new(0, 90, 0.14, 0)
 MainFrame.BackgroundColor3 = PALETTE.VoidBg
 MainFrame.BorderSizePixel = 0
@@ -889,13 +921,14 @@ MainFrame.Visible = false
 MainFrame.Active = true
 MainFrame.Draggable = true
 MainFrame.Parent = ScreenGui
-addGoldFrame(MainFrame, 2.2, 12, 0.08)
+addTermFrame(MainFrame, 2, 8, PALETTE.NeonGreen, 0.15)
 
 local BgMap = Instance.new("ImageLabel")
 BgMap.Size = UDim2.new(1, 0, 1, 0)
 BgMap.BackgroundTransparency = 1
 BgMap.Image = BG_MAP_ASSET_ID
-BgMap.ImageTransparency = 0.72
+BgMap.ImageColor3 = Color3.fromRGB(0, 255, 136)
+BgMap.ImageTransparency = 0.92
 BgMap.ScaleType = Enum.ScaleType.Crop
 BgMap.ZIndex = 0
 BgMap.Parent = MainFrame
@@ -905,41 +938,40 @@ mainScale.Scale = 0.85
 mainScale.Parent = MainFrame
 
 local Header = Instance.new("Frame")
-Header.Size = UDim2.new(1, -20, 0, 48)
+Header.Size = UDim2.new(1, -20, 0, 46)
 Header.Position = UDim2.new(0, 10, 0, 8)
 Header.BackgroundColor3 = PALETTE.HeaderBg
 Header.ZIndex = 2
 Header.Parent = MainFrame
-addGoldFrame(Header, 1.8, 9, 0.1)
+addTermFrame(Header, 1.4, 6, PALETTE.NeonDim, 0.25)
 
 local Title = Instance.new("TextLabel")
 Title.Size = UDim2.new(1, -78, 1, 0)
 Title.Position = UDim2.new(0, 12, 0, 0)
 Title.BackgroundTransparency = 1
 Title.TextXAlignment = Enum.TextXAlignment.Left
-Title.TextColor3 = PALETTE.GoldBright
-Title.Font = Enum.Font.GothamBlack
-Title.TextSize = 15
+Title.TextColor3 = PALETTE.NeonGreen
+Title.Font = Enum.Font.Code
+Title.TextSize = 13
 Title.Text = getText("Title")
 Title.ZIndex = 3
 Title.Parent = Header
 
 local LangBtn = Instance.new("TextButton")
-LangBtn.Size = UDim2.new(0, 58, 0, 32)
-LangBtn.Position = UDim2.new(1, -68, 0.5, -16)
-LangBtn.BackgroundColor3 = PALETTE.CyanDim
-LangBtn.TextColor3 = PALETTE.Cyan
-LangBtn.Font = Enum.Font.GothamBold
+LangBtn.Size = UDim2.new(0, 56, 0, 30)
+LangBtn.Position = UDim2.new(1, -66, 0.5, -15)
+LangBtn.BackgroundColor3 = PALETTE.CardActive
+LangBtn.TextColor3 = PALETTE.CyberCyan
+LangBtn.Font = Enum.Font.Code
 LangBtn.TextSize = 12
 LangBtn.Text = getText("LangBtn")
 LangBtn.ZIndex = 3
 LangBtn.Parent = Header
-addGoldFrame(LangBtn, 1.2, 7, 0.25)
+addTermFrame(LangBtn, 1.1, 5, PALETTE.CyberCyan, 0.35)
 
--- شريط التبويبات: PVP | فاست اتاك | البحر
 local TabBar = Instance.new("Frame")
 TabBar.Size = UDim2.new(1, -20, 0, 32)
-TabBar.Position = UDim2.new(0, 10, 0, 62)
+TabBar.Position = UDim2.new(0, 10, 0, 60)
 TabBar.BackgroundTransparency = 1
 TabBar.ZIndex = 2
 TabBar.Parent = MainFrame
@@ -950,12 +982,12 @@ local function makeTabBtn(text, xScale, widthScale)
 	b.Position = UDim2.new(xScale, 2, 0, 0)
 	b.BackgroundColor3 = PALETTE.CardBg
 	b.TextColor3 = PALETTE.TextMuted
-	b.Font = Enum.Font.GothamBold
-	b.TextSize = 11
+	b.Font = Enum.Font.Code
+	b.TextSize = 12
 	b.Text = text
 	b.ZIndex = 3
 	b.Parent = TabBar
-	local st = addGoldFrame(b, 1.2, 7, 0.45)
+	local st = addTermFrame(b, 1.1, 5, PALETTE.NeonDim, 0.45)
 	return b, st
 end
 
@@ -965,11 +997,11 @@ local tabSeaBtn, tabSeaStroke   = makeTabBtn(getText("TabSea"), 0.67, 0.33)
 
 local function makePage()
 	local sf = Instance.new("ScrollingFrame")
-	sf.Size = UDim2.new(1, -20, 1, -106)
-	sf.Position = UDim2.new(0, 10, 0, 100)
+	sf.Size = UDim2.new(1, -20, 1, -104)
+	sf.Position = UDim2.new(0, 10, 0, 98)
 	sf.BackgroundTransparency = 1
 	sf.ScrollBarThickness = 4
-	sf.ScrollBarImageColor3 = PALETTE.Cyan
+	sf.ScrollBarImageColor3 = PALETTE.NeonGreen
 	sf.CanvasSize = UDim2.new(0, 0, 0, 0)
 	sf.ZIndex = 2
 	sf.Parent = MainFrame
@@ -996,14 +1028,11 @@ local function refreshTabs()
 	local function paintTab(btn, st, active)
 		btn.Font = getFont()
 		btn.BackgroundColor3 = active and PALETTE.CardActive or PALETTE.CardBg
-		btn.TextColor3 = active and PALETTE.Cyan or PALETTE.TextMuted
-		st.Color = active and PALETTE.Cyan or PALETTE.Gold
+		btn.TextColor3 = active and PALETTE.NeonGreen or PALETTE.TextMuted
+		btn.Text = (active and "[ " or "") .. getText(btn == tabMainBtn and "TabMain" or (btn == tabAtkBtn and "TabAttack" or "TabSea")) .. (active and " ]" or "")
+		st.Color = active and PALETTE.NeonGreen or PALETTE.NeonDim
 		st.Transparency = active and 0.15 or 0.55
 	end
-
-	tabMainBtn.Text = getText("TabMain")
-	tabAtkBtn.Text = getText("TabAttack")
-	tabSeaBtn.Text = getText("TabSea")
 
 	paintTab(tabMainBtn, tabMainStroke, Settings.ActiveTab == "PVP")
 	paintTab(tabAtkBtn, tabAtkStroke, Settings.ActiveTab == "FAST_ATK")
@@ -1014,10 +1043,10 @@ tabMainBtn.MouseButton1Click:Connect(function() Settings.ActiveTab = "PVP"; refr
 tabAtkBtn.MouseButton1Click:Connect(function() Settings.ActiveTab = "FAST_ATK"; refreshTabs() end)
 tabSeaBtn.MouseButton1Click:Connect(function() Settings.ActiveTab = "THE_SEA"; refreshTabs() end)
 
--- مربع تشغيل/قفل صغير قابل للسحب لإظهار/إخفاء وتشغيل/قفل الإيم بوت مباشرة من الشاشة
+-- مربع الإيم بوت العائم
 local QuickCamBox = Instance.new("TextButton")
 QuickCamBox.Name = "HamoQuickAimBox"
-QuickCamBox.Size = UDim2.new(0, 96, 0, 58)
+QuickCamBox.Size = UDim2.new(0, 98, 0, 58)
 QuickCamBox.Position = UDim2.new(0.84, 0, 0.36, 0)
 QuickCamBox.BackgroundColor3 = PALETTE.VoidBg
 QuickCamBox.Text = ""
@@ -1025,13 +1054,14 @@ QuickCamBox.AutoButtonColor = false
 QuickCamBox.Visible = false
 QuickCamBox.ZIndex = 30
 QuickCamBox.Parent = ScreenGui
-local qcs = addGoldFrame(QuickCamBox, 1.6, 8, 0.15)
+local qcs = addTermFrame(QuickCamBox, 1.5, 6, PALETTE.NeonGreen, 0.15)
 
 local qTitle = Instance.new("TextLabel")
 qTitle.Size = UDim2.new(1, -8, 0, 20)
 qTitle.Position = UDim2.new(0, 4, 0, 5)
 qTitle.BackgroundTransparency = 1
-qTitle.TextColor3 = PALETTE.GoldBright
+qTitle.TextColor3 = PALETTE.NeonGreen
+qTitle.Font = Enum.Font.Code
 qTitle.TextSize = 11
 qTitle.ZIndex = 31
 qTitle.Parent = QuickCamBox
@@ -1040,20 +1070,19 @@ local qState = Instance.new("TextLabel")
 qState.Size = UDim2.new(1, -8, 0, 20)
 qState.Position = UDim2.new(0, 4, 0, 28)
 qState.BackgroundTransparency = 1
-qState.Font = Enum.Font.GothamBold
-qState.TextSize = 11
+qState.Font = Enum.Font.Code
+qState.TextSize = 12
 qState.ZIndex = 31
 qState.Parent = QuickCamBox
 
 local function refreshQuickCamBox()
 	QuickCamBox.Visible = Settings.AimbotShowBox
-	qTitle.Font = getFont()
-	qTitle.Text = getText("QuickAimTitle")
+	qTitle.Text = "$ " .. getText("QuickAimTitle")
 	local on = Settings.AimbotEnabled
-	qState.Text = on and getText("On") or getText("Off")
-	qState.TextColor3 = on and PALETTE.Cyan or Color3.fromRGB(255, 75, 105)
-	QuickCamBox.BackgroundColor3 = on and PALETTE.CardActive or Color3.fromRGB(26, 12, 16)
-	qcs.Color = on and PALETTE.Cyan or Color3.fromRGB(255, 75, 105)
+	qState.Text = on and "[ON]" or "[OFF]"
+	qState.TextColor3 = on and PALETTE.NeonGreen or PALETTE.AlertRed
+	QuickCamBox.BackgroundColor3 = on and PALETTE.CardActive or Color3.fromRGB(22, 8, 12)
+	qcs.Color = on and PALETTE.NeonGreen or PALETTE.AlertRed
 end
 
 local refreshUIList = {}
@@ -1078,29 +1107,21 @@ local function setMenuVisible(open)
 		MainFrame.BackgroundTransparency = 0.75
 		mainScale.Scale = 0.78
 
-		TweenService:Create(mainScale, TweenInfo.new(0.26, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
-		TweenService:Create(MainFrame, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0 }):Play()
-		task.delay(0.28, function()
-			animBusy = false
-		end)
+		TweenService:Create(mainScale, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		TweenService:Create(MainFrame, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0 }):Play()
+		task.delay(0.26, function() animBusy = false end)
 	else
-		TweenService:Create(mainScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.In), { Scale = 0.82 }):Play()
-		local fade = TweenService:Create(MainFrame, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { BackgroundTransparency = 0.9 })
+		TweenService:Create(mainScale, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.In), { Scale = 0.82 }):Play()
+		local fade = TweenService:Create(MainFrame, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { BackgroundTransparency = 0.9 })
 		fade:Play()
 		fade.Completed:Connect(function()
-			if not isMenuOpen then
-				MainFrame.Visible = false
-			end
+			if not isMenuOpen then MainFrame.Visible = false end
 			animBusy = false
 		end)
 	end
 end
 
 ToggleSquare.MouseButton1Click:Connect(function()
-	TweenService:Create(ToggleSquare, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.new(0, 58, 0, 58) }):Play()
-	task.delay(0.08, function()
-		TweenService:Create(ToggleSquare, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.new(0, 64, 0, 64) }):Play()
-	end)
 	setMenuVisible(not isMenuOpen)
 end)
 
@@ -1112,22 +1133,22 @@ local function createPillSwitch(parent, initialState, onToggle)
 	pill.AutoButtonColor = false
 	pill.ZIndex = 4
 	pill.Parent = parent
-	addGoldFrame(pill, 1.2, 999, 0.25)
+	addTermFrame(pill, 1.1, 4, PALETTE.NeonDim, 0.3)
 
 	local knob = Instance.new("Frame")
 	knob.Size = UDim2.new(0, 18, 0, 18)
 	knob.Position = UDim2.new(0, 3, 0.5, -9)
-	knob.BackgroundColor3 = PALETTE.TextMain
+	knob.BackgroundColor3 = PALETTE.VoidBg
 	knob.ZIndex = 5
 	knob.Parent = pill
-	Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
+	Instance.new("UICorner", knob).CornerRadius = UDim.new(0, 3)
 
 	local state = initialState or false
 	local function paintPill(v)
 		state = v
-		pill.BackgroundColor3 = v and PALETTE.Cyan or Color3.fromRGB(28, 36, 44)
+		pill.BackgroundColor3 = v and PALETTE.NeonGreen or Color3.fromRGB(22, 32, 26)
 		local targetPos = v and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9)
-		TweenService:Create(knob, TweenInfo.new(0.14, Enum.EasingStyle.Quad), { Position = targetPos }):Play()
+		TweenService:Create(knob, TweenInfo.new(0.12, Enum.EasingStyle.Quad), { Position = targetPos }):Play()
 	end
 	paintPill(state)
 
@@ -1145,7 +1166,7 @@ local function createToggleRow(parent, key, defaultVal, initialState, hasInput, 
 	row.BackgroundColor3 = PALETTE.CardBg
 	row.ZIndex = 3
 	row.Parent = parent
-	addGoldFrame(row, 1.3, 8, 0.25)
+	addTermFrame(row, 1.1, 5, PALETTE.NeonDim, 0.35)
 
 	local inputOffset = hasInput and -142 or -76
 	local btn = Instance.new("TextButton")
@@ -1164,13 +1185,14 @@ local function createToggleRow(parent, key, defaultVal, initialState, hasInput, 
 		box.Size = UDim2.new(0, 58, 0, 24)
 		box.Position = UDim2.new(1, -132, 0.5, -12)
 		box.BackgroundColor3 = PALETTE.VoidBg
-		box.TextColor3 = PALETTE.Cyan
+		box.TextColor3 = PALETTE.CyberCyan
+		box.Font = Enum.Font.Code
 		box.TextSize = 12
 		box.Text = tostring(defaultVal)
 		box.ClearTextOnFocus = false
 		box.ZIndex = 4
 		box.Parent = row
-		addGoldFrame(box, 1, 6, 0.45)
+		addTermFrame(box, 1, 4, PALETTE.CyberCyan, 0.45)
 
 		box.FocusLost:Connect(function()
 			local num = tonumber(box.Text)
@@ -1189,11 +1211,10 @@ local function createToggleRow(parent, key, defaultVal, initialState, hasInput, 
 		if getter then state = getter() end
 		local label = getText(key)
 		btn.Font = getFont()
-		btn.Text = customTextFn and customTextFn(label, state) or label
-		btn.TextColor3 = state and PALETTE.Cyan or PALETTE.TextMain
+		btn.Text = customTextFn and customTextFn(label, state) or ("> " .. label)
+		btn.TextColor3 = state and PALETTE.NeonGreen or PALETTE.TextMain
 		row.BackgroundColor3 = state and PALETTE.CardActive or PALETTE.CardBg
 		paintPill(state)
-		if box then box.Font = getFont() end
 	end
 
 	btn.MouseButton1Click:Connect(function()
@@ -1230,13 +1251,10 @@ local function createPresetRow(parent, presets, getter, onSelect)
 		b.Text = tostring(val)
 		b.ZIndex = 4
 		b.Parent = row
-		local st = addGoldFrame(b, 1, 7, 0.45)
+		local st = addTermFrame(b, 1, 4, PALETTE.NeonDim, 0.5)
 
 		table.insert(buttons, { btn = b, stroke = st, value = val })
-
-		b.MouseButton1Click:Connect(function()
-			onSelect(val)
-		end)
+		b.MouseButton1Click:Connect(function() onSelect(val) end)
 	end
 
 	local function paintPresets()
@@ -1244,8 +1262,8 @@ local function createPresetRow(parent, presets, getter, onSelect)
 		for _, item in ipairs(buttons) do
 			local active = (cur == item.value)
 			item.btn.BackgroundColor3 = active and PALETTE.CardActive or PALETTE.CardBg
-			item.btn.TextColor3 = active and PALETTE.Cyan or PALETTE.TextMuted
-			item.stroke.Color = active and PALETTE.Cyan or PALETTE.Gold
+			item.btn.TextColor3 = active and PALETTE.NeonGreen or PALETTE.TextMuted
+			item.stroke.Color = active and PALETTE.NeonGreen or PALETTE.NeonDim
 			item.stroke.Transparency = active and 0.15 or 0.55
 		end
 	end
@@ -1261,7 +1279,7 @@ local function makeStepper(parent, labelText, onMinus, onPlus)
 	row.BackgroundColor3 = PALETTE.CardBg
 	row.ZIndex = 3
 	row.Parent = parent
-	addGoldFrame(row, 1.1, 8, 0.35)
+	addTermFrame(row, 1, 5, PALETTE.NeonDim, 0.4)
 
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.new(1, -96, 1, 0)
@@ -1279,14 +1297,14 @@ local function makeStepper(parent, labelText, onMinus, onPlus)
 		local b = Instance.new("TextButton")
 		b.Size = UDim2.new(0, 36, 0, 26)
 		b.Position = UDim2.new(1, xOff, 0.5, -13)
-		b.BackgroundColor3 = PALETTE.CyanDim
-		b.TextColor3 = PALETTE.Cyan
-		b.Font = Enum.Font.GothamBold
+		b.BackgroundColor3 = PALETTE.CardActive
+		b.TextColor3 = PALETTE.NeonGreen
+		b.Font = Enum.Font.Code
 		b.TextSize = 15
 		b.Text = txt
 		b.ZIndex = 4
 		b.Parent = row
-		addGoldFrame(b, 1, 6, 0.35)
+		addTermFrame(b, 1, 4, PALETTE.NeonGreen, 0.35)
 		return b
 	end
 
@@ -1332,67 +1350,33 @@ local function syncJumpValue(val)
 end
 
 paintSpeedRow, speedBox = createToggleRow(mainPage, "Speed", Settings.SpeedValue, Settings.SpeedEnabled, true,
-	function(v)
-		Settings.SpeedEnabled = v
-		if not v then restoreSpeed() end
-	end,
-	function(n)
-		if ALLOWED_SPEEDS[n] then
-			syncSpeedValue(n)
-		elseif speedBox then
-			speedBox.Text = tostring(Settings.SpeedValue)
-		end
-	end)
+	function(v) Settings.SpeedEnabled = v; if not v then restoreSpeed() end end,
+	function(n) if ALLOWED_SPEEDS[n] then syncSpeedValue(n) elseif speedBox then speedBox.Text = tostring(Settings.SpeedValue) end end)
 
 paintSpeedPresets = createPresetRow(mainPage, SPEED_PRESETS,
 	function() return Settings.SpeedValue end,
-	function(val)
-		Settings.SpeedEnabled = true
-		syncSpeedValue(val)
-	end)
+	function(val) Settings.SpeedEnabled = true; syncSpeedValue(val) end)
 
 paintJumpRow, jumpBox = createToggleRow(mainPage, "Jump", Settings.JumpValue, Settings.JumpEnabled, true,
-	function(v)
-		Settings.JumpEnabled = v
-		if not v then restoreJump() end
-	end,
-	function(n)
-		if ALLOWED_JUMPS[n] then
-			syncJumpValue(n)
-		elseif jumpBox then
-			jumpBox.Text = tostring(Settings.JumpValue)
-		end
-	end)
+	function(v) Settings.JumpEnabled = v; if not v then restoreJump() end end,
+	function(n) if ALLOWED_JUMPS[n] then syncJumpValue(n) elseif jumpBox then jumpBox.Text = tostring(Settings.JumpValue) end end)
 
 paintJumpPresets = createPresetRow(mainPage, JUMP_PRESETS,
 	function() return Settings.JumpValue end,
-	function(val)
-		Settings.JumpEnabled = true
-		syncJumpValue(val)
-	end)
+	function(val) Settings.JumpEnabled = true; syncJumpValue(val) end)
 
 createToggleRow(mainPage, "PlayerESP", nil, Settings.PlayerESP, false, function(v) Settings.PlayerESP = v; updatePlayerESP() end)
 createToggleRow(mainPage, "FruitESP", nil, Settings.FruitESP, false, function(v) setFruitESP(v) end)
 createToggleRow(mainPage, "WaterWalk", nil, Settings.WaterWalk, false, function(v) Settings.WaterWalk = v end)
-
 createToggleRow(mainPage, "AntiLag", nil, Settings.AntiLagUsed, false, function(v)
-	if v then
-		applyAntiLag()
-	else
-		Settings.AntiLagUsed = false
-	end
+	if v then applyAntiLag() else Settings.AntiLagUsed = false end
 end, nil, function() return Settings.AntiLagUsed end, function(label, state)
-	return state and getText("AntiLagDone") or label
+	return state and ("> " .. getText("AntiLagDone")) or ("> " .. label)
 end)
 
--- زر واحد فقط للإيم بوت: يظهر/يخفي المربع الصغير على الشاشة، ومن المربع تفتح وتقفل الإيم بوت
 local paintAimHubRow = createToggleRow(mainPage, "Aimbot", nil, Settings.AimbotShowBox, false, function(v)
 	Settings.AimbotShowBox = v
-	if v then
-		Settings.AimbotEnabled = true
-	else
-		Settings.AimbotEnabled = false
-	end
+	Settings.AimbotEnabled = v
 	refreshQuickCamBox()
 end, nil, function() return Settings.AimbotShowBox end)
 
@@ -1402,32 +1386,32 @@ syncCamUI = function()
 	for _, fn in ipairs(refreshUIList) do fn() end
 end
 
--- ===== صفحة فاست اتاك =====
+-- ===== صفحة الهجوم =====
 createToggleRow(attackPage, "FastAttack", nil, Settings.FastAttack, false, function(v) Settings.FastAttack = v end)
 createToggleRow(attackPage, "MultiTarget", nil, Settings.MultiTarget, false, function(v) Settings.MultiTarget = v end)
 createToggleRow(attackPage, "AutoProximity", nil, Settings.AutoProximity, false, function(v) Settings.AutoProximity = v end)
 createToggleRow(attackPage, "AutoFace", nil, Settings.AutoFace, false, function(v) Settings.AutoFace = v end)
 
 local delayLbl
-delayLbl = makeStepper(attackPage, string.format("Delay: %.2fs", Settings.AttackDelay),
+delayLbl = makeStepper(attackPage, string.format("delay = %.2f", Settings.AttackDelay),
 	function()
 		Settings.AttackDelay = math.max(0.02, tonumber(string.format("%.2f", Settings.AttackDelay - 0.02)))
-		delayLbl.Text = string.format("Delay: %.2fs", Settings.AttackDelay)
+		delayLbl.Text = string.format("delay = %.2f", Settings.AttackDelay)
 	end,
 	function()
 		Settings.AttackDelay = math.min(0.50, tonumber(string.format("%.2f", Settings.AttackDelay + 0.02)))
-		delayLbl.Text = string.format("Delay: %.2fs", Settings.AttackDelay)
+		delayLbl.Text = string.format("delay = %.2f", Settings.AttackDelay)
 	end)
 
 local rangeLbl
-rangeLbl = makeStepper(attackPage, string.format("Range: %d", Settings.AttackRange),
+rangeLbl = makeStepper(attackPage, string.format("range = %d", Settings.AttackRange),
 	function()
 		Settings.AttackRange = math.max(10, Settings.AttackRange - 10)
-		rangeLbl.Text = string.format("Range: %d", Settings.AttackRange)
+		rangeLbl.Text = string.format("range = %d", Settings.AttackRange)
 	end,
 	function()
 		Settings.AttackRange = math.min(300, Settings.AttackRange + 10)
-		rangeLbl.Text = string.format("Range: %d", Settings.AttackRange)
+		rangeLbl.Text = string.format("range = %d", Settings.AttackRange)
 	end)
 
 -- ===== صفحة البحر =====
@@ -1438,13 +1422,13 @@ meterCard.Size = UDim2.new(1, -4, 0, 74)
 meterCard.BackgroundColor3 = PALETTE.CardBg
 meterCard.ZIndex = 3
 meterCard.Parent = seaPage
-addGoldFrame(meterCard, 1.3, 8, 0.25)
+addTermFrame(meterCard, 1.1, 5, PALETTE.NeonDim, 0.35)
 
 local speedMeterLabel = Instance.new("TextLabel")
 speedMeterLabel.Size = UDim2.new(1, -82, 0, 22)
 speedMeterLabel.Position = UDim2.new(0, 8, 0, 6)
 speedMeterLabel.BackgroundTransparency = 1
-speedMeterLabel.Text = string.format("Boat Speed: %d / %d", Settings.BoatSpeed, MAX_BOAT_SPEED)
+speedMeterLabel.Text = string.format("boat_spd = %d/%d", Settings.BoatSpeed, MAX_BOAT_SPEED)
 speedMeterLabel.TextColor3 = PALETTE.TextMain
 speedMeterLabel.Font = Enum.Font.Code
 speedMeterLabel.TextSize = 12
@@ -1456,14 +1440,14 @@ local boatSpeedInput = Instance.new("TextBox")
 boatSpeedInput.Size = UDim2.new(0, 64, 0, 22)
 boatSpeedInput.Position = UDim2.new(1, -72, 0, 6)
 boatSpeedInput.BackgroundColor3 = PALETTE.VoidBg
-boatSpeedInput.TextColor3 = PALETTE.Cyan
+boatSpeedInput.TextColor3 = PALETTE.CyberCyan
 boatSpeedInput.Font = Enum.Font.Code
 boatSpeedInput.TextSize = 12
 boatSpeedInput.Text = tostring(Settings.BoatSpeed)
 boatSpeedInput.ClearTextOnFocus = false
 boatSpeedInput.ZIndex = 4
 boatSpeedInput.Parent = meterCard
-addGoldFrame(boatSpeedInput, 1, 6, 0.35)
+addTermFrame(boatSpeedInput, 1, 4, PALETTE.CyberCyan, 0.45)
 
 local sliderHitbox = Instance.new("TextButton")
 sliderHitbox.Size = UDim2.new(1, -16, 0, 30)
@@ -1477,26 +1461,26 @@ sliderHitbox.Parent = meterCard
 local meterBg = Instance.new("Frame")
 meterBg.Size = UDim2.new(1, 0, 0, 12)
 meterBg.Position = UDim2.new(0, 0, 0.5, -6)
-meterBg.BackgroundColor3 = Color3.fromRGB(28, 36, 44)
+meterBg.BackgroundColor3 = Color3.fromRGB(22, 32, 26)
 meterBg.ZIndex = 4
 meterBg.Parent = sliderHitbox
-Instance.new("UICorner", meterBg).CornerRadius = UDim.new(1, 0)
+Instance.new("UICorner", meterBg).CornerRadius = UDim.new(0, 4)
 
 local meterFill = Instance.new("Frame")
 meterFill.Size = UDim2.new(Settings.BoatSpeed / MAX_BOAT_SPEED, 0, 1, 0)
-meterFill.BackgroundColor3 = PALETTE.Cyan
+meterFill.BackgroundColor3 = PALETTE.NeonGreen
 meterFill.ZIndex = 5
 meterFill.Parent = meterBg
-Instance.new("UICorner", meterFill).CornerRadius = UDim.new(1, 0)
+Instance.new("UICorner", meterFill).CornerRadius = UDim.new(0, 4)
 
 local sliderKnob = Instance.new("Frame")
 sliderKnob.Size = UDim2.new(0, 18, 0, 22)
 sliderKnob.AnchorPoint = Vector2.new(0.5, 0.5)
 sliderKnob.Position = UDim2.new(Settings.BoatSpeed / MAX_BOAT_SPEED, 0, 0.5, 0)
-sliderKnob.BackgroundColor3 = PALETTE.GoldBright
+sliderKnob.BackgroundColor3 = PALETTE.CyberCyan
 sliderKnob.ZIndex = 6
 sliderKnob.Parent = meterBg
-Instance.new("UICorner", sliderKnob).CornerRadius = UDim.new(0, 5)
+Instance.new("UICorner", sliderKnob).CornerRadius = UDim.new(0, 3)
 
 local function setBoatSpeedValue(val)
 	local clamped = math.clamp(math.floor(val + 0.5), 0, MAX_BOAT_SPEED)
@@ -1504,22 +1488,17 @@ local function setBoatSpeedValue(val)
 	local fr = clamped / MAX_BOAT_SPEED
 	meterFill.Size = UDim2.new(fr, 0, 1, 0)
 	sliderKnob.Position = UDim2.new(fr, 0, 0.5, 0)
-	speedMeterLabel.Text = string.format("Boat Speed: %d / %d", clamped, MAX_BOAT_SPEED)
+	speedMeterLabel.Text = string.format("boat_spd = %d/%d", clamped, MAX_BOAT_SPEED)
 	boatSpeedInput.Text = tostring(clamped)
 end
 
 local function setBoatSpeedFromRatio(ratio)
-	local r = math.clamp(ratio, 0, 1)
-	setBoatSpeedValue(r * MAX_BOAT_SPEED)
+	setBoatSpeedValue(math.clamp(ratio, 0, 1) * MAX_BOAT_SPEED)
 end
 
 boatSpeedInput.FocusLost:Connect(function()
 	local num = tonumber(boatSpeedInput.Text)
-	if num then
-		setBoatSpeedValue(num)
-	else
-		boatSpeedInput.Text = tostring(Settings.BoatSpeed)
-	end
+	if num then setBoatSpeedValue(num) else boatSpeedInput.Text = tostring(Settings.BoatSpeed) end
 end)
 
 local slidingSpeed = false
@@ -1550,8 +1529,7 @@ UserInputService.InputEnded:Connect(function(input)
 end)
 
 local function applyLanguage()
-	Title.Font = getFont()
-	Title.TextXAlignment = (Settings.Lang == "AR") and Enum.TextXAlignment.Right or Enum.TextXAlignment.Left
+	Title.Text = getText("Title")
 	LangBtn.Text = getText("LangBtn")
 	refreshTabs()
 	for _, fn in ipairs(refreshUIList) do fn() end
@@ -1565,4 +1543,21 @@ LangBtn.MouseButton1Click:Connect(function()
 end)
 
 applyLanguage()
-setMenuVisible(true)
+
+-- تشغيل شاشة التحميل ثم إظهار الأيقونة والواجهة
+task.spawn(function()
+	local duration = 1.6
+	local elapsed = 0
+	while elapsed < duration do
+		elapsed += RunService.RenderStepped:Wait()
+		local p = math.clamp(elapsed / duration, 0, 1)
+		BootFill.Size = UDim2.new(p, 0, 1, 0)
+		BootPercent.Text = string.format("%d%%", math.floor(p * 100))
+	end
+	BootFill.Size = UDim2.new(1, 0, 1, 0)
+	BootPercent.Text = "100%"
+	task.wait(0.2)
+	BootLoaderFrame:Destroy()
+	ToggleSquare.Visible = true
+	setMenuVisible(true)
+end)
